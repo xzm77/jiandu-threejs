@@ -1,0 +1,512 @@
+'use strict';
+const test = require('node:test');
+const assert = require('node:assert/strict');
+require('./trial.js');
+const duelInput = require('./duel-pilot.cjs');
+const { Trial, RADIUS, RISE, DIVINE_CD, waves, arts, divineLimit } = YunTrial;
+
+function seeded(seed) {
+  return () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
+}
+
+const dt = 1 / 60;
+test('主攻只服从输入方向，闪避有冷却，不能走出擂台', () => {
+  const run = new Trial('sword');
+  run.step(dt);
+  assert.equal(run.shots.length, 0);
+  run.step(dt, { fire: true, aimX: -4, aimZ: 3 });
+  assert.ok(Math.abs(run.shots[0].ax + .8) < 1e-8);
+  run.step(dt, { dash: true, mx: 1 });
+  const cd = run.player.dashCd;
+  run.hurt(12);
+  assert.equal(run.player.hp, run.player.maxHp);
+  for (let i = 0; i < 120; i++) run.step(dt, { dash: true, mx: 1 });
+  assert.ok(run.player.dashCd < cd);
+  assert.ok(run.player.x <= RADIUS - run.player.r);
+});
+
+test('升级暂停计时；每次三选一且不重复，重抽和连携生效', () => {
+  const run = new Trial('sword', { random: seeded(2) });
+  run.xp = run.need;
+  run.step(dt);
+  assert.equal(run.state, 'choose');
+  const first = run.choices;
+  run.step(dt, { mx: 1, fire: true });
+  assert.equal(run.time, dt);
+  run.offer(true);
+  assert.equal(run.rerolls, 1);
+  assert.equal(new Set([...first, ...run.choices]).size, 6);
+  assert.ok(run.linkFor('split'));
+  run.choices[0] = 'split';
+  run.choose(0);
+  run.step(dt, { fire: true, aimX: 1, aimZ: 0 });
+  assert.equal(run.shots.length, 3);
+  assert.ok(run.shots.every(s => s.power === run.art.power));
+  assert.equal(run.links.length, 1);
+});
+
+test('金阵必须在圈内聚气且只能结算一次，红圈按预警位置结算', () => {
+  const run = new Trial('fire');
+  run.beginWave(1);
+  const seal = run.seals[0];
+  Object.assign(run.player, { x: seal.x, z: seal.z, hp: 45 });
+  for (let i = 0; i < 151; i++) run.waves(dt);
+  assert.equal(run.player.hp, 70);
+  assert.equal(run.xp, 5);
+  run.rift(run.player, 2, .1);
+  run.player.x = run.player.z = 0;
+  run.waves(.2);
+  assert.equal(run.player.hp, 70);
+  run.rift(run.player, 2, .1);
+  run.waves(.2);
+  assert.equal(run.player.hp, 55);
+});
+
+test('渡劫不能靠升级或等时间跳过，守关者半血回天，金光期间清场回满并刷新冷却', () => {
+  const run = new Trial('sword', { random: seeded(3) });
+  run.level = 3;
+  run.xp = run.need;
+  run.step(dt);
+  run.choose(0);
+  assert.equal(run.level, 4);
+  assert.equal(run.realm, '炼气');
+  const p = run.player, cap = p.maxHp;
+  run.waveLeft = dt;
+  run.step(dt);
+  const guard = run.boss;
+  assert.equal(guard.kind, 'boss');
+  for (let i = 0; i < 75; i++) run.step(dt);
+  run.hit(guard, 1e6);
+  run.hit(guard, 1e6);
+  assert.ok(guard.rage && guard.shield === 4 && guard.hp === guard.maxHp * .8);
+  for (let i = 0; i < 240; i++) run.step(dt);
+  assert.equal(guard.shield, 0);
+  assert.equal(run.realm, '炼气');
+  Object.assign(p, { hp: 9, hit: 1, dashCd: 1, spellCd: 10 });
+  run.hit(guard, 1e6);
+  run.step(dt);
+  assert.equal(run.realm, '筑基');
+  assert.equal(p.hp, cap + 40);
+  assert.equal(p.hp, p.maxHp);
+  assert.equal(p.hit + p.dashCd + p.spellCd + run.darts.length + run.rifts.length, 0);
+  assert.equal(run.rise, RISE);
+  while (run.rise > 0) run.step(dt, { fire: true, cast: true });
+  assert.equal(run.waveLeft, waves[1].seconds);
+  assert.equal(run.shots.length, 0);
+  assert.equal(run.seals.length, 2);
+  const power = run.damage;
+  run.beginWave(2);
+  assert.equal(run.damage, power * 1.25);
+  run.step(dt, { mx: 1 });
+  const dx = p.x;
+  run.beginWave(3);
+  run.step(dt, { mx: 1 });
+  assert.ok(Math.abs(p.x - dx * 2.2) < 1e-8);
+});
+
+test('渡劫连续点名，锁定后可以走开，雷墙留活口，御雷免伤和疾雷加速会消退', () => {
+  const run = new Trial('fire');
+  run.beginWave(2);
+  run.beginTrial();
+  run.storm();
+  const first = run.rifts[0];
+  run.player.x = 7;
+  run.storm();
+  assert.equal(first.x, 0);
+  assert.deepEqual(run.rifts.filter(r => !r.zone && !r.boon).map(r => r.x), [0, 7]);
+  assert.ok(run.rifts.some(r => r.boon === 'haste'));
+  const beforeWall = run.rifts.length;
+  run.storm();
+  const wall = run.rifts.slice(beforeWall + 1);
+  assert.equal(wall.length, 6);
+  const gap = Math.hypot(wall[1].x - wall[2].x, wall[1].z - wall[2].z);
+  assert.ok(gap > wall[1].radius * 3);
+  run.rifts.length = 0;
+  run.stormCd = 10;
+  const e = run.spawn('imp', { x: -7, z: 0 });
+  e.spawn = 0;
+  run.rift(e, 2, dt, 'shield');
+  run.rift(e, 2, dt, 'haste');
+  run.waves(dt);
+  run.hit(e, 999);
+  assert.equal(e.hp, e.maxHp);
+  run.moveFoes(dt);
+  assert.ok(e.x + 7 > e.speed * dt * 1.5);
+  for (let i = 0; i < 181; i++) run.moveFoes(dt);
+  assert.equal(e.shield + e.haste, 0);
+  run.hit(e, 999);
+  assert.ok(e.hp <= 0);
+});
+
+test('五境守关者气血提高 20%，半血只回天一次，过量、多段与回血不虚增或扣减战力', () => {
+  const before = [2500, 6000, 13500, 24000, 45000];
+  for (const [stage, hp] of before.entries()) {
+    const heals = [];
+    const run = new Trial('sword', { random: () => .5, hard: stage === 4,
+      notify(type, data) { if (type === 'rage') heals.push(data.gain); } });
+    run.beginWave(stage);
+    run.beginTrial();
+    const e = run.boss;
+    assert.equal(e.maxHp, hp * 1.2 * (run.hard ? 1.5 : 1));
+    Object.assign(e, { spawn: 0, rounds: 3, rush: .4, reflect: 2 });
+    run.hit(e, 1e6);
+    assert.equal(run.dealt, e.maxHp / 2);
+    assert.equal(e.hp, e.maxHp * .8);
+    assert.equal(e.rounds + e.rush + e.reflect, 0);
+    assert.equal(e.intent, 'nova');
+    assert.equal(e.shield, 4);
+    run.stormCd = 10;
+    run.rift(e, 2, dt, 'shield');
+    run.waves(dt);
+    assert.equal(e.shield, 4);
+    run.hit(e, 1e6);
+    assert.equal(e.hp, e.maxHp * .8);
+    for (let i = 0; i < 240; i++) run.moveFoes(dt);
+    run.hit(e, e.maxHp * .4 / run.damage);
+    assert.equal(e.hp, e.maxHp * .4);
+    run.hit(e, 1e6);
+    assert.deepEqual(heals, [e.maxHp * .3]);
+    assert.equal(run.dealt, e.maxHp * 1.3);
+    assert.equal(run.kills, 1);
+  }
+});
+
+test('先预警再反伤，期间可打伤守关者，停手后恢复输出窗口，再轮到无敌', () => {
+  const run = new Trial('sword', { random: () => .5 });
+  run.beginWave(1);
+  run.beginTrial();
+  const e = run.boss, p = run.player;
+  e.spawn = 0;
+  const tick = n => { for (let i = 0; i < n; i++) { run.time += dt; run.moveFoes(dt); } };
+  tick(360);
+  assert.equal(e.reflectWarn, 1.2);
+  run.hit(e, 40);
+  assert.equal(p.hp, p.maxHp);
+  run.state = 'choose';
+  run.step(2);
+  assert.equal(e.reflectWarn, 1.2);
+  run.state = 'fight';
+  tick(72);
+  assert.equal(e.reflect, 5);
+  run.rift(e, 2, dt, 'shield');
+  run.waves(dt);
+  assert.equal(e.shield, 0);
+  run.hit(e, 40);
+  run.hit(e, 40);
+  assert.equal(e.hp, e.maxHp - 120);
+  assert.equal(p.hp, p.maxHp - 10);
+  assert.equal(p.invul, 0);
+  tick(46);
+  run.hit(e, 1000);
+  assert.equal(p.hp, p.maxHp - 10 - Math.round(p.maxHp * .12));
+  tick(254);
+  assert.equal(e.reflect + e.shield + e.reflectWarn, 0);
+  const hp = p.hp;
+  run.hit(e, 40);
+  assert.equal(p.hp, hp);
+  tick(540);
+  assert.equal(e.shield, 4);
+  const left = e.hp;
+  run.hit(e, 40);
+  assert.equal(e.hp, left);
+  tick(240);
+  run.hit(e, 40);
+  assert.equal(e.hp, left - 40);
+});
+
+test('反伤不追罚旧火阵或被动环剑，但新发出的主攻可让攻击者倒地', () => {
+  const run = new Trial('fire', { random: () => .5 });
+  run.beginTrial();
+  Object.assign(run.boss, { x: 2.25, z: 0, spawn: 0 });
+  run.ranks.wheel = 1;
+  run.cast(2, 0);
+  run.player.invul = 0;
+  run.boss.reflect = 5;
+  run.act(dt, {});
+  assert.equal(run.boss.hp, run.boss.maxHp - 50 - 25);
+  assert.equal(run.player.hp, run.player.maxHp);
+  run.player.hp = 1;
+  run.act(dt, { fire: true, aimX: 1, aimZ: 0 });
+  run.flyShots(.1);
+  assert.equal(run.state, 'lost');
+  assert.equal(run.shots.length, 0);
+});
+
+test('扇射、环射每组随机 2–3 轮，间隔 0.6–0.9 秒且错角；灯妖仍只发一弹', () => {
+  for (const intent of ['fan', 'nova']) for (const [roll, count] of [[0, 2], [.999, 3]]) {
+    const run = new Trial('fire', { random: () => roll });
+    run.beginWave(4);
+    run.beginTrial();
+    const e = run.boss;
+    e.spawn = e.cd = 0;
+    e.cycle = waves[4].pattern.indexOf(intent);
+    run.moveFoes(dt);
+    const size = intent === 'fan' ? 7 : 19, times = [];
+    for (let i = 0; e.warning > 0 && i < 240; i++) {
+      const before = run.darts.length;
+      run.moveFoes(dt);
+      if (before === run.darts.length) continue;
+      assert.equal(run.darts.length - before, size);
+      if (before) {
+        assert.ok(i - times.at(-1) >= 36 && i - times.at(-1) <= 54);
+        assert.notEqual(run.darts[before].vx, run.darts[before - size].vx);
+      }
+      times.push(i);
+    }
+    assert.equal(times.length, count);
+    assert.equal(e.rounds, 0);
+    assert.ok(run.darts.every(d => d.damage === 18));
+  }
+  const run = new Trial('sword');
+  const wisp = run.spawn('wisp', { x: 5, z: 0 });
+  run.warn(wisp, 5, run.player);
+  run.release(wisp);
+  assert.deepEqual(run.darts.map(d => d.damage), [9]);
+});
+
+test('渡劫雷先等守关者现身，狂暴后仍留足预警和走位时间，妖潮雷不变', () => {
+  for (const [stage, interval] of [2.4, 2.25, 2.1, 1.95, 1.8].entries()) {
+    const run = new Trial('sword');
+    run.beginWave(stage);
+    if (stage >= 2) {
+      run.storm();
+      assert.equal(run.stormCd, 4.4 - .44 * stage);
+      run.waves(1.18);
+      assert.equal(run.player.maxHp - run.player.hp, 15);
+    }
+    run.beginTrial();
+    assert.ok(run.stormCd >= run.boss.spawn);
+    run.storm();
+    assert.ok(run.rifts[0].delay >= 1.2);
+    assert.ok(Math.abs(run.stormCd - interval) < 1e-8);
+    run.boss.rage = true;
+    run.storm();
+    assert.ok(Math.abs(run.stormCd - (interval - .2)) < 1e-8);
+  }
+});
+
+test('金丹渡劫主动召雷、地图雷和守关者碰撞分别造成 22、18 和 23 点伤害', () => {
+  const run = new Trial('sword');
+  run.beginWave(2);
+  run.beginTrial();
+  const e = run.boss, p = run.player;
+  e.spawn = 0;
+  run.stormCd = 10;
+  run.warn(e, 8, p);
+  assert.equal(e.intent, 'storm');
+  run.waves(1.32);
+  assert.equal(p.maxHp - p.hp, 22);
+  p.invul = 0;
+  run.rift(p, 2, dt);
+  run.waves(dt);
+  assert.equal(p.maxHp - p.hp, 22 + 18);
+  p.invul = 0;
+  e.z = 0;
+  run.moveFoes(dt);
+  assert.equal(p.maxHp - p.hp, 22 + 18 + 23);
+});
+
+test('守关者狂暴后追得更紧、出手更勤、弹幕更密，仍保留预警', () => {
+  const run = new Trial('fire', { random: () => .5 });
+  run.beginWave(4);
+  run.beginTrial();
+  const e = run.boss;
+  e.spawn = 0;
+  function attack() {
+    const start = e.z;
+    e.cycle = 0;
+    e.cd = 0;
+    run.darts.length = 0;
+    run.moveFoes(dt);
+    assert.ok(e.warning >= .8 && !run.darts.length);
+    while (e.warning > 0) run.moveFoes(dt);
+    return { move: e.z - start, count: run.darts.length, cd: e.cd };
+  }
+  const calm = attack();
+  e.rage = true;
+  const rage = attack();
+  assert.equal(calm.cd, 1.7);
+  assert.equal(rage.cd, 1.25);
+  assert.ok(rage.move > calm.move && rage.count > calm.count);
+});
+
+test('封路雷选取前路空地，落地仅触发一次，残电会伤到后来踏入者并按时消失', () => {
+  let strikes = 0;
+  const run = new Trial('thunder', { notify(type, data) { if (type === 'strike' && data.zone) strikes++; } });
+  run.beginWave(4);
+  run.act(dt, { mx: 1 });
+  run.beginTrial();
+  run.storm();
+  const p = run.player, hp = p.hp, zones = run.rifts.filter(r => r.zone);
+  assert.equal(zones.length, 2);
+  assert.ok(zones[0].x > p.x && zones[0].z === p.z);
+  for (const r of zones) {
+    assert.ok(Math.hypot(r.x, r.z) + r.radius <= RADIUS + 1e-8);
+    assert.ok(Math.hypot(r.x - p.x, r.z - p.z) > r.radius + p.r);
+    assert.ok(Math.hypot(r.x - run.boss.x, r.z - run.boss.z) > r.radius + run.boss.r);
+  }
+  run.stormCd = 10;
+  p.z = 8;
+  for (let i = 0; i < 75; i++) run.waves(dt);
+  assert.equal(p.hp, hp);
+  assert.ok(run.rifts.every(r => r.zone && r.left < 0));
+  p.x = zones[0].x;
+  p.z = zones[0].z;
+  run.waves(dt);
+  assert.equal(hp - p.hp, 10);
+  const hurt = p.hp;
+  run.waves(dt);
+  assert.equal(p.hp, hurt);
+  for (let i = 0; i < 100; i++) run.waves(dt);
+  assert.equal(run.rifts.length, 0);
+  assert.equal(strikes, zones.length);
+});
+
+for (const [kind, counts] of Object.entries({ sword: [1,2,3], fire: [3,5,7], thunder: [6,8,12] })) {
+  test(`${arts[kind].name}金丹领悟、元婴变招、化神延长，不覆盖前一招或影响绝技`, () => {
+    const events = [];
+    const run = new Trial(kind, { random: () => .5, notify: (type, data) => events.push({ type, ...data }) });
+    for (const stage of [0, 1]) {
+      run.beginWave(stage);
+      run.act(dt, { divine: true });
+      assert.equal(run.divine, null);
+      assert.equal(run.player.divineCd, 0);
+    }
+    for (const stage of [2, 3, 4]) {
+      events.length = 0;
+      run.beginWave(stage);
+      run.restore();
+      const inner = run.spawn('brute', { x: 2, z: 0 });
+      const guard = run.boss = run.spawn('boss', { x: 12, z: 0 });
+      guard.spawn = 0;
+      inner.hp = guard.hp = guard.maxHp = 10000;
+      run.darts = [1, 5, 9].map(x => ({ x, z: 0 }));
+      run.act(dt, { divine: true });
+      assert.equal(run.player.divineCd, DIVINE_CD);
+      assert.equal(run.player.spellCd, 0);
+      assert.equal(inner.hp, 10000);
+      const count = counts[stage - 2];
+      const frames = Math.round((.5 + run.art.pulse * (count - 1)) * 60);
+      for (let i = 1; i < frames; i++) run.act(dt, { divine: true });
+      assert.equal(events.filter(e => e.type === 'invoke').length, 1);
+      const impacts = events.filter(e => e.type === 'smite');
+      assert.equal(impacts.length, count);
+      assert.ok(impacts.every((e, i) => e.stage === stage && e.index === i && e.last === (i === count - 1)));
+      assert.equal(run.divine, null);
+      assert.ok(guard.hp < 10000 && inner.hp < 10000);
+      if (kind === 'sword') {
+        assert.equal(run.darts.length, 0);
+        assert.deepEqual(impacts.map(e => e.x), [0,12,12].slice(0, count));
+        if (stage === 2) assert.equal(10000 - inner.hp, 2 * (10000 - guard.hp));
+      } else if (kind === 'fire') {
+        assert.ok(inner.stun > 0 && !guard.stun);
+        assert.equal(inner.x < 2, stage >= 3);
+        assert.equal(guard.x, 12);
+      } else {
+        assert.equal(events.filter(e => e.type === 'bolt').length, count * 2);
+        assert.deepEqual(run.darts.map(d => d.x), [1,5,9].slice(stage - 2));
+      }
+      run.act(dt, { divine: true });
+      assert.equal(!!run.divine, stage === 4);
+    }
+  });
+}
+
+test('元婴剑修开场清怪后，第二剑仍能追斩即将现身的敌人', () => {
+  const hits = [];
+  const run = new Trial('sword', { random: seeded(42), notify(type, data) { if (type === 'smite') hits.push(data); } });
+  run.beginWave(3);
+  run.opening(8);
+  run.step(dt, { divine: true });
+  for (let i = 1; i < 72; i++) run.step(dt);
+  assert.equal(hits.length, 2);
+  assert.ok(Math.hypot(hits[1].x, hits[1].z) > hits[0].radius);
+  assert.ok(run.kills > 8);
+});
+
+test('化神两格按顺序回充，第二次施放不抹掉第一格进度，渡劫补满', () => {
+  const run = new Trial('sword'), p = run.player;
+  assert.deepEqual(waves.map((_, i) => divineLimit(i)), [0, 0, 1, 1, 2]);
+  run.beginWave(4);
+  const tick = n => { for (let i = 0; i < n; i++) run.act(dt, {}); };
+  run.act(dt, { divine: true });
+  tick(119);
+  run.act(dt, { divine: true });
+  assert.equal(p.divineSpent, 2);
+  assert.ok(Math.abs(p.divineCd - (DIVINE_CD - 2)) < 1e-8);
+  tick(119);
+  run.act(dt, { divine: true });
+  assert.equal(run.divine, null);
+  tick(60 * (DIVINE_CD - 4));
+  assert.equal(p.divineSpent, 1);
+  assert.equal(p.divineCd, DIVINE_CD);
+  tick(60 * DIVINE_CD);
+  assert.equal(p.divineSpent + p.divineCd, 0);
+  run.beginTrial();
+  run.act(dt, { divine: true });
+  run.ascend();
+  assert.equal(run.divine, null);
+  assert.equal(p.divineSpent + p.divineCd, 0);
+});
+
+test('无输入会战败，结算停止推进；重开不继承局内数据', () => {
+  const run = new Trial('fire', { random: seeded(11) });
+  for (let i = 0; i < 1200; i++) run.step(dt);
+  assert.equal(run.state, 'lost');
+  const endTime = run.time;
+  run.step(dt, { fire: true });
+  assert.equal(run.time, endTime);
+  const next = new Trial(run.kind);
+  assert.equal(next.time, 0);
+  assert.equal(next.player.hp, next.player.maxHp);
+});
+
+// 仅测试使用：每 100ms 看预警、选走位和招式；只操作按键与选牌，不改战场数据。
+for (const kind of Object.keys(arts)) {
+  test(`${arts[kind].name} 连渡四劫，金丹起逐境使用神通，斩终局妖君`, t => {
+    const stages = [], trials = [], lengths = [], heals = [];
+    let start;
+    const invoked = new Set();
+    const run = new Trial(kind, { random: seeded(42), notify(event, data) {
+      if (event === 'stage') stages.push(data.stage);
+      if (event === 'trial') { trials.push(data.stage); start = run.time; }
+      if (event === 'rage') heals.push(data.gain);
+      if (event === 'ascend') lengths.push((run.time - start).toFixed(1));
+      if (event === 'invoke') invoked.add(data.stage);
+    } });
+    const build = ['split', 'pierce', 'power', 'haste', 'crit', 'body', 'magnet', 'blast', 'chain'];
+    let input, lead = 0;
+    for (let i = 0; i < 60 * 600; i++) {
+      if (run.state === 'choose') {
+        const book = build.find(k => run.choices.includes(k));
+        run.choose(book ? run.choices.indexOf(book) : 0);
+      }
+      if (run.state !== 'fight') break;
+      if (i % 6 === 0 && run.boss) input = duelInput(run, run);
+      else if (i % 6 === 0) {
+        const p = run.player;
+        const d = e => Math.hypot(e.x - p.x, e.z - p.z);
+        const aim = run.enemies.slice().sort((a, b) => d(a) - d(b))[0];
+        const dash = !p.dashCd && !p.invul && (run.darts.some(dart => d(dart) < 2) ||
+          run.rifts.some(r => r.left < .28 && d(r) < r.radius + 1.4));
+        if (dash) lead += .4;
+        const a = run.time * .73 + lead;
+        input = { mx: Math.cos(a) * 8 - p.x, mz: Math.sin(a) * 8 - p.z, dash,
+          fire: !!aim, aimX: aim ? aim.x - p.x : 0, aimZ: aim ? aim.z - p.z : 0,
+          cast: aim && aim.spawn <= 0 && d(aim) < 9,
+          divine: !run.divine && p.divineSpent < divineLimit(run.stage) && run.enemies.length > 4 };
+      }
+      run.step(dt, input);
+      input.dash = input.cast = input.divine = false;
+    }
+    t.diagnostic(`${run.state} · ${run.time.toFixed(1)} 秒 · Lv.${run.level} · 击败 ${run.kills} · 各场守关 ${lengths.join('/')} 秒`);
+    if (run.state !== 'won') t.diagnostic(`${run.realm} · 气血 ${run.player.hp}/${run.player.maxHp} · 守关者 ${run.boss?.hp} · ${run.guardPhase}`);
+    assert.deepEqual(trials, [0, 1, 2, 3, 4]);
+    assert.deepEqual(stages, [1, 2, 3, 4]);
+    assert.deepEqual(heals, waves.map(w => w.hp * .3));
+    assert.ok(run.time > waves.reduce((sum, wave) => sum + wave.seconds, 0));
+    assert.deepEqual([...invoked], [2, 3, 4]);
+    assert.equal(run.state, 'won');
+    assert.ok(run.boss.rage && run.boss.hp <= 0);
+  });
+}

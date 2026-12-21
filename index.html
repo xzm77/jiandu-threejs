@@ -1,0 +1,158 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#192f32">
+  <title>剑渡云关 · 五境雷劫</title>
+  <link rel="stylesheet" href="style.css">
+  <script defer src="vendor/three/build/three.min.js"></script>
+  <script defer src="trial.js"></script>
+  <script defer src="actors.js"></script>
+  <script defer src="view.js"></script>
+  <script defer src="lan.js"></script>
+  <script defer src="app.js"></script>
+</head>
+<body>
+  <svg width="0" height="0" class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
+    <defs>
+      <symbol id="i-sword" viewBox="0 0 32 32"><path d="M10 18 23 5 29 3 27 9 14 22M7 15l10 10M12 20l-7 7M4 26l2 2M15 17 25 7M8 24c-1 5-4 2-6 6"/></symbol>
+      <symbol id="i-fire" viewBox="0 0 32 32"><path d="M16 29C6 29 2 20 8 11c0 4 2 6 3 6C9 9 18 9 15 2c10 5 4 14 9 13 1-1 1-3 1-5 8 12-1 19-9 19Z"/><path d="M15 29c-7-4 1-8 1-13 1 4 9 10 1 13"/></symbol>
+      <symbol id="i-thunder" viewBox="0 0 32 32"><path d="M18 2 6 18h9l-2 12 13-17h-9Z"/><path d="M11 5 6 11M20 26l6-7"/></symbol>
+      <symbol id="i-swordArt" viewBox="0 0 32 32"><path d="M16 2v7m-8-3 2 3h12l2-3M12 9l1 12 3 9 3-9 1-12m-4 3v11M3 16l6 6m-5 3 6 1m19-10-6 6m5 3-6 1"/></symbol>
+      <symbol id="i-fireArt" viewBox="0 0 32 32"><path d="m16 2 14 14-14 14L2 16ZM8 8h16v16H8Zm4 5h8m-4-3v11m-4-2 8-3m-2 3 2 2"/></symbol>
+      <symbol id="i-thunderArt" viewBox="0 0 32 32"><path d="m19 6-9 12h6l-2 9 9-13h-6ZM8 18l-5-3 7-10M23 7l6 4-6 12M13 3h3M6 23l3 3m10 3 3-2"/></symbol>
+      <symbol id="i-split" viewBox="0 0 32 32"><path d="M14 20V8l2-6 2 6v12M11 20h10M16 20v8M11 22 4 12l1 9 6 5M21 22l7-10-1 9-6 5M13 30h6"/></symbol>
+      <symbol id="i-wheel" viewBox="0 0 32 32"><path d="m12 16 4-6 4 6-4 6zM16 2a14 14 0 0 1 14 14l-5-3-3-6m-6 23A14 14 0 0 1 2 16l5 3 3 6M16 6A10 10 0 0 0 6 16m10 10a10 10 0 0 0 10-10"/></symbol>
+      <symbol id="i-frost" viewBox="0 0 32 32"><path d="M16 2v28M4 9l24 14M4 23 28 9M13 5l3 3 3-3M5 13l4-1-1-4m16 0-1 4 4 1M5 19l4 1-1 4m16 0-1-4 4-1M13 27l3-3 3 3"/></symbol>
+      <symbol id="i-power" viewBox="0 0 32 32"><path d="M16 2 4 9v13l12 8 12-8V9ZM10 13l6-5 6 5M10 20l6-5 6 5M16 15v9"/></symbol>
+      <symbol id="i-haste" viewBox="0 0 32 32"><path d="M4 11h13a4 4 0 1 0-4-4M2 16h23a4 4 0 1 0-4-4M6 21h12a4 4 0 1 1-4 4"/></symbol>
+      <symbol id="i-crit" viewBox="0 0 32 32"><path d="m16 2 3 10 11 4-11 3-3 11-3-11-11-3 11-4ZM7 7l3 3m15-3-3 3M7 25l3-3m15 3-3-3"/></symbol>
+      <symbol id="i-stride" viewBox="0 0 32 32"><path d="m4 19 9-4 1-8 5 7 9 1-10 3-3 8-2-7-9 3M6 11l5-2m10 12 6-2M5 26l5-2"/></symbol>
+      <symbol id="i-echo" viewBox="0 0 32 32"><path d="M4 13a12 12 0 0 1 22-4l1 3M21 11l6 1 1-6M28 19A12 12 0 0 1 6 23l-1-3M11 21l-6-1-1 6M16 10l4 6-4 6-4-6Z"/></symbol>
+      <symbol id="i-magnet" viewBox="0 0 32 32"><path d="M16 2c-2 6-10 11-10 18a10 10 0 0 0 20 0c0-7-8-12-10-18ZM11 20c0 3 2 5 5 5m1-12 1 4 3 1-3 1-1 3-1-3-3-1 3-1Z"/></symbol>
+      <symbol id="i-body" viewBox="0 0 32 32"><path d="M16 27C5 27 3 19 2 14c8 1 11 5 14 13 3-8 6-12 14-13-1 5-3 13-14 13ZM10 16c0-5 3-9 6-13 3 4 6 8 6 13M16 12v14M3 28h26"/></symbol>
+      <symbol id="i-sound" viewBox="0 0 32 32"><path d="M13 24V7l14-3v17M13 11l14-3M13 24c0 5-10 7-10 2s10-7 10-2Zm14-3c0 5-10 7-10 2s10-7 10-2Z"/></symbol>
+      <symbol id="i-muted" viewBox="0 0 32 32"><path d="M4 4l24 24M13 24v-7m0-7V7l13-3v16m-13 4c0 5-10 7-10 2s10-7 10-2ZM21 22c-4 0-6 5-2 5 3 0 5-2 5-2"/></symbol>
+      <symbol id="i-guide" viewBox="0 0 32 32"><path d="M3 6c5-1 9-1 13 2 4-3 8-3 13-2v20c-5-1-9-1-13 2-4-3-8-3-13-2ZM16 8v20M8 11h4m-4 4h4m8-4h4m-4 4h4"/></symbol>
+      <symbol id="i-rank" viewBox="0 0 32 32"><path d="M4 5h24v4H4zM7 9v16l9 4 9-4V9M12 17l4-4 4 4-4 5z"/></symbol>
+      <symbol id="i-pause" viewBox="0 0 32 32"><path stroke-width="3.5" d="M11 7v18M21 7v18"/></symbol>
+      <symbol id="i-close" viewBox="0 0 32 32"><path d="m7 7 18 18M7 25 25 7"/></symbol>
+      <symbol id="i-mouse" viewBox="0 0 32 32"><rect x="7" y="3" width="18" height="26" rx="9"/><path d="M16 3v11H7m9 0h9"/><path fill="currentColor" d="M16 3Q7 4 7 14h9Z"/></symbol>
+      <symbol id="i-full" viewBox="0 0 32 32"><path d="M5 13V6h7m8 0h7v7m0 6v7h-7m-8 0H5v-7"/></symbol>
+      <symbol id="i-exit" viewBox="0 0 32 32"><path d="M5 12h7V5m8 0v7h7m0 8h-7v7m-8 0v-7H5"/></symbol>
+    </defs>
+  </svg>
+
+  <main id="home">
+    <div id="leaves" aria-hidden="true"></div>
+    <div class="menu">
+      <h1><img src="art/title.jpg" alt="剑渡云关"><span class="seal" aria-hidden="true">试炼</span></h1>
+      <p class="motto">历五境雷劫<span>◆</span>斩吞云妖君</p>
+      <div class="paths" id="paths" role="group" aria-label="选择修行流派"></div>
+      <p class="intro" id="intro" aria-live="polite"></p>
+      <div class="entrances">
+        <button id="start" class="primary">单人修炼</button>
+        <button id="together" class="primary jade">多人历练</button>
+      </div>
+      <div class="home-links">
+        <button id="practice"><svg class="icon" aria-hidden="true"><use href="#i-wheel"/></svg>境界试演</button>
+        <button id="ranking"><svg class="icon" aria-hidden="true"><use href="#i-rank"/></svg>仙道天榜</button>
+        <button id="guide"><svg class="icon"><use href="#i-guide"/></svg>修行指南</button>
+        <button id="hard" hidden aria-pressed="false">天劫模式</button>
+      </div>
+    </div>
+    <p id="record" hidden></p>
+    <div class="controls">
+      <span><kbd>WASD</kbd> 移动</span>
+      <span><svg class="icon"><use href="#i-mouse"/></svg> 按住左键攻击</span>
+      <span><kbd>空格</kbd> 闪避</span>
+      <span><kbd>E</kbd> 绝技</span>
+      <span><kbd>F</kbd> 金丹神通</span>
+    </div>
+    <p class="touch-hint">左侧拖动移动 · 右侧拖动御剑 · 建议横屏</p>
+    <noscript>请开启浏览器 JavaScript 后再试。</noscript>
+  </main>
+
+  <section id="battle" hidden aria-label="云关战场">
+    <div id="world">
+      <canvas id="ground" aria-hidden="true"></canvas>
+      <canvas id="figures" aria-hidden="true"></canvas>
+      <canvas id="effects" aria-hidden="true"></canvas>
+    </div>
+    <div id="hurt" aria-hidden="true"></div>
+    <div class="vitals">
+      <div class="crest" id="crest"></div>
+      <div class="meters">
+        <div class="stats"><strong id="realm"></strong><span id="hp"></span></div>
+        <div class="bar life"><i id="hpFill"></i></div>
+        <div class="bar spirit"><i id="xpFill"></i></div>
+        <div class="stats small"><span id="level"></span><span id="xp"></span></div>
+      </div>
+    </div>
+    <div id="wave">
+      <div class="wave-title"><span id="waveName"></span><b id="time"></b></div>
+      <div class="bar"><i id="waveFill"></i></div>
+      <div id="directive">
+        <span id="mission" role="status"></span><b id="guardClock" aria-hidden="true"></b>
+        <i id="guardFill" aria-hidden="true"></i>
+      </div>
+    </div>
+    <div class="score">斩妖 <b id="kills"></b></div>
+    <div id="teammates" aria-label="同伴气血" hidden></div>
+    <aside id="practiceTools" hidden aria-label="境界试演">
+      <div class="practice-head"><strong>试演</strong><span>不计战绩</span></div>
+      <div id="practiceStages" role="group" aria-label="切换境界"></div>
+      <button id="practiceBoss">试渡劫</button>
+      <button id="exitPractice">返回山门</button>
+    </aside>
+    <div id="assistTools" role="group" aria-label="单人战斗辅助" hidden>
+      <button id="autoAttack" aria-pressed="false" aria-keyshortcuts="G" title="自动瞄准、攻击和施法，反伤预警时收招 (G)">
+        <kbd aria-hidden="true">G</kbd>自动战斗<b aria-hidden="true">关</b>
+      </button>
+      <button id="autoDodge" aria-pressed="false" aria-keyshortcuts="H" title="自动走位避险，必要时闪避。手动移动优先 (H)">
+        <kbd aria-hidden="true">H</kbd>自动躲避<b aria-hidden="true">关</b>
+      </button>
+    </div>
+    <div id="ascension" role="status" hidden>
+      <strong>渡劫成功</strong>
+      <div id="reward"></div>
+      <small>气血回满 · 招式已刷新</small>
+    </div>
+    <div id="toast" role="status"></div>
+    <div id="ready"></div>
+    <div class="tools">
+      <button id="build" aria-label="查看功法与暂停"><svg class="icon"><use href="#i-guide"/></svg>功法 <kbd>Esc</kbd></button>
+      <div id="bonds"></div>
+    </div>
+    <div class="abilities">
+      <button id="dash" class="ability" aria-label="踏云闪避">
+        <span class="disc"><svg class="icon"><use href="#i-stride"/></svg><i></i><b></b></span>
+        <span><kbd>空格</kbd> 闪避</span>
+      </button>
+      <button id="spell" class="ability" aria-label="释放绝技">
+        <span class="disc"><span id="spellIcon"></span><i></i><b></b></span>
+        <span><kbd>E</kbd> <span id="spellName"></span></span>
+      </button>
+      <button id="divine" class="ability" hidden>
+        <span class="divine-medal">
+          <span class="disc"><span id="divineIcon"></span><i></i><b></b></span>
+          <span id="divineCount" hidden aria-hidden="true"></span>
+        </span>
+        <span><kbd>F</kbd> <span id="divineName"></span></span>
+      </button>
+    </div>
+    <div id="elapsed"></div>
+    <div id="leftStick" class="stick" hidden><i></i></div>
+    <div id="rightStick" class="stick" hidden><i></i></div>
+  </section>
+
+  <div class="corner">
+    <button id="sound" aria-label="静音" title="静音 (M)"><svg class="icon"><use href="#i-sound"/></svg></button>
+    <button id="full" aria-label="全屏" title="全屏"><svg class="icon"><use href="#i-full"/></svg></button>
+    <button id="pause" hidden aria-label="暂停" title="暂停 (Esc)"><svg class="icon"><use href="#i-pause"/></svg></button>
+  </div>
+  <dialog id="modal" aria-labelledby="panelTitle"><div id="panel"></div></dialog>
+  <audio id="music" src="art/ascent.mp3" preload="none" loop></audio>
+</body>
+</html>
