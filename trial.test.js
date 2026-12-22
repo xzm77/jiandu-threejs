@@ -132,19 +132,16 @@ test('雷矢第三击落雷，震霄诀同时延长绝技和神通，护体雷�
   assert.equal(hp - e.hp, 7 * Math.round(195 * run.damage) + Math.round(390 * run.damage));
 });
 
-test('妖潮开场七只、加快增援且不超上限，后两境环雷留双缺口，闪避免伤延长', () => {
+test('妖潮开场八只、加快增援且不超上限，后两境环雷留双缺口', () => {
   const run = new Trial('sword', { random: () => .1 });
-  assert.equal(run.enemies.length, 7);
+  assert.equal(run.enemies.length, 8);
   run.waves(1.5);
-  assert.ok(run.spawnCd < .76);
+  assert.ok(run.spawnCd < .7);
   for (let i = 0; i < 35; i++) run.waves(.9);
-  assert.equal(run.enemies.length, 44);
+  assert.equal(run.enemies.length, 50);
   for (const stage of [5, 6]) {
     run.beginWave(stage);
     run.restore();
-    run.player.invul = 0;
-    run.act(dt, { dash: true, mx: 1 });
-    assert.equal(run.player.invul, .65);
     run.beginTrial();
     run.stormIndex = 4;
     run.storm();
@@ -152,6 +149,107 @@ test('妖潮开场七只、加快增援且不超上限，后两境环雷留双�
     assert.equal(ring.length, 8);
     const gaps = ring.filter((r, i) => Math.hypot(r.x - ring[(i+1)%8].x, r.z - ring[(i+1)%8].z) > 9);
     assert.equal(gaps.length, 2);
+  }
+});
+
+test('元婴至飞升闪避每 30 帧可再用，仅位移帧免伤，踏云步不会将冷却减为负值', () => {
+  for (const stage of [3, 4, 5, 6]) {
+    let jumps = 0;
+    const run = new Trial('sword', { notify(type) { if (type === 'dash') jumps++; } });
+    run.beginWave(2);
+    assert.equal(run.dashTime, 2.2);
+    run.beginWave(stage);
+    run.ranks.stride = 3;
+    const p = run.player;
+    run.act(dt, { dash: true });
+    assert.equal(p.dashCd, .5);
+    for (let i = 1; i < 30; i++) {
+      run.act(dt, { dash: true });
+      if (i === 8) { assert.ok(p.dash > 0); run.hurt(20); assert.equal(p.hp, p.maxHp); }
+      if (i === 9) { assert.equal(p.dash + p.invul, 0); run.hurt(20); assert.ok(p.hp < p.maxHp); }
+    }
+    assert.equal(jumps, 1);
+    run.act(dt, { dash: true });
+    assert.equal(jumps, 2);
+  }
+});
+
+test('渡劫起减伤三成，按气血上限每三秒恢复，暂停不计时、飞升翻倍且不溢出', () => {
+  for (const [stage, damage, gain] of [[4, 20, 0], [5, 14, 10], [6, 14, 20]]) {
+    const run = new Trial('fire');
+    run.beginWave(stage);
+    run.ranks.body = 2;
+    run.restore();
+    run.spawnCd = run.stormCd = 99;
+    const p = run.player;
+    assert.equal(p.maxHp, 200);
+    p.hp = 100;
+    p.invul = 0;
+    run.hurt(20);
+    for (let i = 0; i < 179; i++) run.step(dt);
+    run.state = 'choose';
+    run.step(3);
+    assert.equal(p.hp, 100 - damage);
+    run.state = 'fight';
+    run.step(dt);
+    assert.equal(p.hp, 100 - damage + gain);
+    p.hp = 199;
+    for (let i = 0; i < 180; i++) run.step(dt);
+    assert.equal(p.hp, gain ? 200 : 199);
+  }
+});
+
+test('飞升额外提速两成，绝技和神通回充时间减半，连续两次施放仍顺序回充', () => {
+  const run = new Trial('sword'), p = run.player;
+  run.beginWave(5);
+  run.ranks.echo = 3;
+  assert.equal(run.spellTime, 7);
+  const speed = YunTrial.speedFor(5, 2);
+  run.beginWave(6);
+  run.ranks.stride = 2;
+  run.act(dt, { mx: 1, cast: true, divine: true });
+  assert.ok(Math.abs(p.x / dt - speed * 1.2) < 1e-8);
+  assert.equal(p.spellCd, 3.5);
+  assert.equal(p.divineCd, 10);
+  for (let i = 0; i < 210; i++) run.act(dt, {});
+  assert.equal(p.spellCd, 0);
+  run.invoke();
+  assert.equal(p.divineSpent, 2);
+  assert.ok(Math.abs(p.divineCd - 6.5) < 1e-8);
+  for (let i = 0; i < 390; i++) run.act(dt, {});
+  assert.deepEqual([p.divineSpent, p.divineCd], [1, 10]);
+});
+
+test('仅飞升有双帝，先杀任意一尊都不清弹、不掉灵珠、不结算，两尊各自回天', () => {
+  for (const first of [0, 1]) {
+    const run = new Trial('thunder', { random: () => .5 });
+    for (let stage = 0; stage < 7; stage++) {
+      run.beginWave(stage);
+      run.beginTrial();
+      assert.equal(run.bosses.length, stage === 6 ? 2 : 1);
+    }
+    const a = run.bosses[first], b = run.bosses[1 - first];
+    assert.ok(Math.abs(a.x - b.x) > 10 && Math.abs(a.cd - b.cd) > 1);
+    a.spawn = b.spawn = 0;
+    run.darts.push({ x: 10, z: 0, vx: 1, vz: 0, damage: 10 });
+    for (const e of [a, b]) {
+      run.hit(e, 1e6);
+      assert.ok(e.rage && e.shield && e.hp === e.maxHp * .8);
+      e.shield = 0;
+      run.hit(e, 1e6);
+      run.step(dt);
+      if (e === a) {
+        assert.equal(run.boss, b);
+        assert.equal(run.rise, 0);
+        assert.equal(run.darts.length, 1);
+        assert.equal(b.hp, b.maxHp);
+      }
+    }
+    assert.equal(run.darts.length + run.drops.length, 0);
+    assert.equal(run.kills, 2);
+    assert.equal(run.rise, RISE);
+    while (run.rise > 0) run.step(dt);
+    assert.equal(run.state, 'won');
   }
 });
 
@@ -382,7 +480,7 @@ test('渡劫雷先等守关者现身，狂暴后仍留足预警和走位时间�
       run.storm();
       assert.equal(run.stormCd, Math.max(2.2, 4.4 - .44 * stage));
       run.waves(1.18);
-      assert.equal(run.player.maxHp - run.player.hp, 15);
+      assert.equal(run.player.maxHp - run.player.hp, stage >= 5 ? 11 : 15);
     }
     run.beginTrial();
     assert.ok(run.stormCd >= run.boss.spawn);
@@ -487,12 +585,12 @@ for (const [kind, counts] of Object.entries({ sword: [1,2,3,4,5], fire: [3,5,7,9
       run.beginWave(stage);
       run.restore();
       const inner = run.spawn('brute', { x: 2, z: 0 });
-      const guard = run.boss = run.spawn('boss', { x: 12, z: 0 });
+      const guard = run.spawn('boss', { x: 12, z: 0 });
       guard.spawn = 0;
       inner.hp = guard.hp = guard.maxHp = 10000;
       run.darts = [1, 5, 9].map(x => ({ x, z: 0 }));
       run.act(dt, { divine: true });
-      assert.equal(run.player.divineCd, DIVINE_CD);
+      assert.equal(run.player.divineCd, stage === 6 ? 10 : DIVINE_CD);
       assert.equal(run.player.spellCd, 0);
       assert.equal(inner.hp, 10000);
       const count = counts[stage - 2];
@@ -574,7 +672,7 @@ test('无输入会战败，结算停止推进；重开不继承局内数据', ()
 
 // 仅测试使用：每 100ms 看预警、选走位和招式；只操作按键与选牌，不改战场数据。
 for (const kind of Object.keys(arts)) {
-  test(`${arts[kind].name} 七境通关，金丹起逐境使用神通，击败镇天帝君`, t => {
+  test(`${arts[kind].name} 七境通关，金丹起逐境使用神通，击败天门双帝`, t => {
     const stages = [], trials = [], lengths = [], heals = [];
     let start;
     const invoked = new Set();
@@ -614,7 +712,7 @@ for (const kind of Object.keys(arts)) {
     if (run.state !== 'won') t.diagnostic(`${run.realm} · 气血 ${run.player.hp}/${run.player.maxHp} · 守关者 ${run.boss?.hp} · ${run.guardPhase}`);
     assert.deepEqual(trials, [0, 1, 2, 3, 4, 5, 6]);
     assert.deepEqual(stages, [1, 2, 3, 4, 5, 6]);
-    assert.deepEqual(heals, waves.map(w => w.hp * .3));
+    assert.deepEqual(heals, [...waves.map(w => w.hp * .3), waves[6].hp * .3]);
     assert.ok(run.time > waves.reduce((sum, wave) => sum + wave.seconds, 0));
     assert.deepEqual([...invoked], [2, 3, 4, 5, 6]);
     assert.equal(run.state, 'won');

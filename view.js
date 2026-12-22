@@ -7,7 +7,15 @@ globalThis.YunView = (() => {
   const X = x => CX + x * SX;
   const Y = (z, h = 0) => CY + z * SZ - h * SY;
   const height = { imp: 1.15, wisp: 1.5, brute: 1.64, boss: 3.75 };
-  const nameHeight = [94, 110, 174, 174, 182, 209, 227];
+  const titles = [
+    { name: '小小练气', color: '#fff9e6', above: 102 },
+    { name: '区区筑基', color: '#8bffcd', above: 118 },
+    { name: '逆天改命', color: '#ffd069', above: 178 },
+    { name: '元婴真人', color: '#6be8ff', above: 180 },
+    { name: '化神真君', color: '#ff9855', above: 190 },
+    { name: '渡劫老祖', color: '#c2acff', above: 212 },
+    { name: '天下无敌', color: '#ffbf36', above: 227 }
+  ];
   const guards = [
     { body: 'brute', scale: 1.34, color: '#ffac61', count: 4, mark: [-13,-9, -7,1, 0,-14, 7,1, 13,-9] },
     { body: 'wisp', scale: 1.82, color: '#a0ffaf', dye: 0x4def82, count: 5, mark: [0,4, -7,-6, 0,-16, 7,-6, 0,4] },
@@ -15,8 +23,10 @@ globalThis.YunView = (() => {
     { body: 'boss', scale: .92, color: '#70eaff', dye: 0x139bfa, count: 8, mark: [-11,1, -6,-6, 4,-6, 6,-12, 0,-15, -4,-12] },
     { body: 'boss', scale: 1, color: '#ff7648', count: 10, mark: [-11,-8, -6,1, 0,-19, 6,1, 11,-8] },
     { body: 'boss', scale: 1.06, color: '#c3cfff', dye: 0x6756fc, count: 9, mark: [-14,-7, -5,0, 1,-12, -3,-12, 5,-21, 11,-8, 4,1] },
-    { body: 'boss', scale: 1.13, color: '#ffe5a0', dye: 0xffb332, count: 12, mark: [-10,2, -10,-11, 0,-21, 10,-11, 10,2, 0,-9, -10,2] }
+    { body: 'boss', scale: 1.02, color: '#ffe5a0', dye: 0xffb332, count: 12, mark: [-10,2, -10,-11, 0,-21, 10,-11, 10,2, 0,-9, -10,2] }
   ];
+  const stormGuard = { ...guards[6], color: '#91eeff', dye: 0x3786ed, count: 8, mark: [-6,5, 2,-5, -5,-5, 6,-20] };
+  const guardFor = (game, e) => e === game.bosses[1] ? stormGuard : guards[game.stage];
   const duration = { hit: .51, kill: .38, arc: .19, bolt: .22, blast: .36, cast: .4,
     dash: .25, seal: .74, strike: .38, storm: .38, burn: .43, hurt: .54, heal: .8, rage: 1.35 };
   const danger = '#ff5636', amber = '#ffad32', thunder = '#d6bcff', gold = '#ffdb80', wind = '#8bedff';
@@ -127,6 +137,58 @@ globalThis.YunView = (() => {
 
   function gem(c, x, y, w, h, color) {
     path(c, [x,y-h, x+w,y, x,y+h, x-w,y], color);
+  }
+
+  function realmTitle(c, stage, x, y, time, own) {
+    const { name, color } = titles[stage];
+    const size = 26 + stage, w = size * 2 + 8, t = reduced.matches ? 0 : time;
+    c.save();
+    c.translate(x, Math.max(40, y));
+    if (!own) { c.scale(.85, .85); c.globalAlpha = .85; }
+    c.textBaseline = 'middle';
+    const ink = c.createLinearGradient(-w-18, 0, w+18, 0);
+    ink.addColorStop(0, '#06141d00');
+    ink.addColorStop(.16, '#06141dbf');
+    ink.addColorStop(.84, '#06141dbf');
+    ink.addColorStop(1, '#06141d00');
+    c.fillStyle = ink;
+    c.fillRect(-w-18, -size*.61, w*2+36, size*1.22);
+    let tint = color;
+    if (stage >= 2) {
+      tint = c.createLinearGradient(-w, 0, w, 0);
+      tint.addColorStop(0, color);
+      tint.addColorStop(.5 + .4 * Math.sin(t * 1.8), '#fffede');
+      tint.addColorStop(1, color);
+      path(c, [-w,15, 0,19, w,15, 0,17], color);
+    }
+    if (stage >= 1) {
+      for (const side of [-1, 1]) {
+        c.save();
+        c.scale(side, 1);
+        if (stage >= 3) {
+          path(c, [w+3,1, w+34,-12, w+24,-2, w+9,3, w+23,3, w+16,8, w+3,5], color);
+          path(c, [w+7,0, w+29,-8], '#fffbd8', 1.6);
+        }
+        if (stage >= 4) glow(c, w+5, 0, color, 36, 19);
+        if (stage === 5) lightning(c, w+1, 0, w+43, -15, color, t * 6);
+        if (stage === 6) {
+          const sparkle = 5 + 3 * Math.sin(t * 4);
+          gem(c, w+37, -10, 3, sparkle, '#fffcdc');
+          gem(c, w+17, 10, sparkle, 2, gold);
+        }
+        gem(c, w, 0, 5, 9, color);
+        gem(c, w, 0, 2, 5, '#fffbe4');
+        c.restore();
+      }
+    }
+    if (stage === 6) {
+      glow(c, 0, -23, gold, 52, 15);
+      path(c, [-34,-32, -10,-22, 0,-37, 10,-22, 34,-32, 18,-17, -18,-17], gold);
+      gem(c, 0, -26, 5, 8, '#fffde4');
+      gem(c, 0, -26, 2.5, 5, '#bc4219');
+    }
+    label(c, name, 0, 0, tint, size);
+    c.restore();
   }
 
   function rune(c, ink, width = 1.6) {
@@ -495,8 +557,8 @@ globalThis.YunView = (() => {
     c.restore();
   }
 
-  function guardHalo(c, e, stage, t, ready) {
-    const guard = guards[stage], h = bodyHeight('boss', stage) * SY;
+  function guardHalo(c, e, game, t, ready) {
+    const guard = guardFor(game, e), h = bodyHeight('boss', game.stage) * SY;
     const r = .5 * h + 5, scale = spawnScale(e, ready);
     c.save();
     c.translate(X(e.x), Y(e.z) - h * .56 * scale);
@@ -594,13 +656,21 @@ globalThis.YunView = (() => {
       if (e.shield > 0) {
         ring(c, x, y - h * .49, rx, h * .59, '#fff5a219', gold, 2.3);
         ring(c, x, y - h * .49, rx - 4, h * .56, null, '#fff7d8', 2, 3.37, 1.04);
-        if (e !== game.boss) badge(c, 'shield', x + rx * .86, y - h * .68, size);
+        if (e.kind !== 'boss') badge(c, 'shield', x + rx * .86, y - h * .68, size);
       } else if (e.reflectWarn > 0 || e.reflect > 0) {
         mirrorWard(c, e, x, y - h * .49, rx, h * .61, t);
       }
-      if (e === game.boss && game.guardPhase) guardMark(c, game.guardPhase, x + rx, y - h * .72);
       if (e.haste > 0) badge(c, 'haste', x - rx * .86, y - h * .68, size);
-      if (e === game.boss || e.hp === e.maxHp) continue;
+      if (e.kind === 'boss') {
+        const phase = game.phaseOf(e);
+        if (phase) guardMark(c, phase, x + rx, y - h * .72);
+        if (game.bosses.length > 1) {
+          const name = YunTrial.waves[game.stage].twins[game.bosses.indexOf(e)];
+          label(c, name, x, y + e.r * SZ + 24, guardFor(game, e).color, 23);
+        }
+        continue;
+      }
+      if (e.hp === e.maxHp) continue;
       c.fillStyle = '#311e21';
       c.fillRect(x - 19, y - h - 12, 38, 5);
       c.fillStyle = '#ff8c72';
@@ -781,7 +851,7 @@ globalThis.YunView = (() => {
       if (e.spawn > 0 && !ready) circle(c, e, e.r + e.spawn, '#ff37122d', '#ffac76', 2);
       if (e.frozen > 0 || e.stun > 0) circle(c, e, e.r, '#59c9ff40', '#9fddff', 2);
       if (e.kind === 'boss') {
-        guardHalo(c, e, game.stage, t, ready);
+        guardHalo(c, e, game, t, ready);
         circle(c, e, e.r, '#bf251c63', '#ff7543', 3);
       }
     }
@@ -882,7 +952,7 @@ globalThis.YunView = (() => {
       if (a === 'hit' || a === 'heal' || a === 'hurt') {
         const hurt = a === 'hurt', heal = a === 'heal';
         const h = a === 'hit' ? bodyHeight(f.kind, game.stage) * SY + 16
-          : nameHeight[game.stage] + (game.online ? 30 : 0);
+          : titles[game.stage].above + (game.online ? 30 : 0) + 42;
         const text = heal ? '+' + f.gain : hurt ? (f.reflected ? '反伤 −' : '−') + f.damage : f.damage;
         const tone = heal ? '#8bffbd' : hurt ? '#ff8765' : f.crit ? gold : '#fffdee';
         label(c, text, x + f.offset, y - h - Math.sqrt(u) * 39, tone, f.crit || heal || hurt ? 28 : 19);
@@ -1004,19 +1074,19 @@ globalThis.YunView = (() => {
     }
 
     models(game, t, ready) {
-      const keyFor = kind => kind === 'boss' ? 'boss' + game.stage : kind;
+      const keyFor = (e, kind) => kind === 'boss' ? 'boss' + game.stage + (e === game.bosses[1] ? '-storm' : '') : kind;
       for (const [e, model] of this.bodies) {
         if (game.heroes.some(h => !h.gone && h.player === e && h.kind === model.key) ||
-            (game.enemies.includes(e) && keyFor(e.kind) === model.key)) continue;
+            (game.enemies.includes(e) && keyFor(e, e.kind) === model.key)) continue;
         this.scene.remove(model.root);
         this.pool[model.key].push(model);
         this.bodies.delete(e);
       }
       const place = (e, kind) => {
-        const guard = kind === 'boss' ? guards[game.stage] : null;
+        const guard = kind === 'boss' ? guardFor(game, e) : null;
         let model = this.bodies.get(e);
         if (!model) {
-          const key = keyFor(kind), stack = this.pool[key] ||= [];
+          const key = keyFor(e, kind), stack = this.pool[key] ||= [];
           model = stack.pop() || { key, ...createBody(kind, guard), offset: Math.random() * 8 };
           this.bodies.set(e, model);
           this.scene.add(model.root);
@@ -1061,16 +1131,18 @@ globalThis.YunView = (() => {
       this.fx = this.fx.filter(f => t - f.start < f.life);
       bursts(c, this.fx, t, game);
       enemyMarks(c, game, t);
-      if (game.online) {
-        for (const h of game.heroes) {
-          if (h.gone) continue;
-          const own = h.player === p, x = X(h.player.x), y = Y(h.player.z);
-          if (!h.player.hp) label(c, `${h.name} · ${h.rescue ? Math.round(h.rescue * 100) + '%' : '待救援'}`, x, y + 6, gold, 21);
-          else {
-            const above = y - nameHeight[game.stage];
-            label(c, own ? '我 · ' + h.name : h.name, x, above < 24 ? y + 46 : above,
-              own ? '#ffedab' : h.art.color, own ? 21 : 18);
-          }
+      for (const h of game.heroes) {
+        if (h.gone) continue;
+        const own = h.player === p, x = X(h.player.x), y = Y(h.player.z);
+        if (!h.player.hp) {
+          if (game.online) label(c, `${h.name} · ${h.rescue ? Math.round(h.rescue * 100) + '%' : '待救援'}`, x, y + 6, gold, 21);
+          continue;
+        }
+        const above = y - titles[game.stage].above;
+        realmTitle(c, game.stage, x, above - (game.online ? 30 : 0), t, own);
+        if (game.online) {
+          label(c, own ? '我 · ' + h.name : h.name, x, above < 70 ? y + 46 : above + 9,
+            own ? '#ffedab' : h.art.color, own ? 21 : 18);
         }
       }
       // 借雷印压在圈的下沿，避免正中的守关怪遮字。敌弹与准星始终在特效之上。

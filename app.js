@@ -3,6 +3,8 @@
   const { Trial, SoloAssist, arts, books, bondsFor, waves, divineLimit, RISE, DIVINE_CD } = YunTrial;
   const $ = id => document.getElementById(id);
   const modal = $('modal'), panel = $('panel'), music = $('music');
+  const attack = $('attack'), viewport = document.querySelector('meta[name="viewport"]');
+  const menuViewport = viewport.content;
   const touch = matchMedia('(pointer: coarse)').matches;
   const rotated = matchMedia('(pointer: coarse) and (orientation: portrait)');
   const icons = { pierce: 'sword', blast: 'fire', chain: 'thunder', rain: 'swordArt', glyph: 'fireArt', charge: 'thunderArt' };
@@ -13,8 +15,8 @@
   const chapter = () => game.boss ? waves[game.stage].guard : waves[game.stage].name;
   const form = () => game.art.forms[game.stage - 2];
   function reward() {
-    const bonus = ['炼气入道', '气血上限 +40', '伤害 +25%', '移速 +20%', '神通可蓄两次',
-      '雷罡护体 · 闪避免伤 0.65 秒', '六翼金莲 · 神通可蓄三次'][game.stage];
+    const bonus = ['炼气入道', '气血上限 +40', '伤害 +25%', '移速 +20% · 闪避冷却 0.5 秒', '神通可蓄两次',
+      '减伤 30% · 每 3 秒回血 5%', '招式冷却减半 · 移速再增 20% · 每 3 秒回血 10%'][game.stage];
     return form() ? `${bonus} · ${form().name}` : bonus;
   }
   const realmGuide = () => form() ? `${reward()}　${form().guide}` : reward();
@@ -29,7 +31,8 @@
   let game, view, assist, ready, screen = '', frame, previous, bank, toastEnd;
   let offerKey, choosing;
   let audio, lastHit = 0, lastPick = 0, lastStrike = 0;
-  const keys = new Set(), sticks = new Map();
+  const keys = new Set();
+  let moveStick, touchAim, attackPointer = null;
   let cursor, mouseDown, tap, dash, cast, divine;
   let autoFull = false, locked = false;
 
@@ -108,8 +111,9 @@
 
   function clearInput() {
     keys.clear();
-    sticks.clear();
-    $('leftStick').hidden = $('rightStick').hidden = true;
+    moveStick = touchAim = attackPointer = null;
+    $('leftStick').hidden = true;
+    attack.classList.remove('held');
     mouseDown = tap = dash = cast = divine = false;
   }
 
@@ -171,7 +175,7 @@
       case 'seal': message('阵眼已亮 · 回血清场'); chime([392, 587, 784]); break;
       case 'combo': message(`${data.name} · 合击清场`); chime([392, 523, 784, 1046]); break;
       case 'trial':
-        message(`${waves[data.stage].guard}现身 · 红雷追身，橙雷封路`, 2.3);
+        message(waves[data.stage].twins ? '天门双帝 · 镇天冲阵，司雷远攻' : `${waves[data.stage].guard}现身 · 红雷追身，橙雷封路`, 2.3);
         chime([392, 294, 196]);
         break;
       case 'ascend':
@@ -221,7 +225,7 @@
     const links = bondsFor(selected).map(b => `${books[b.a].name} ＋ ${books[b.b].name}：${b.text}`).join('<br>');
     show('guide', `${closeButton}<p class="rule">剑渡云关</p><h2 id="panelTitle">修行指南</h2>
       <div class="instructions">
-        <p><strong>手动御敌</strong><span>${touch ? '开战后横握手机。左半屏拖动走位，右半屏按住连发、拖动转向，点按右下方招式。' :
+        <p><strong>手动御敌</strong><span>${touch ? '左手拖动摇杆移动并转向，松手停步，保留朝向。右下大圆键沿朝向攻击，点按出招，长按连发。左侧小键闪避，上方施放绝技和神通。' :
           'WASD 走位，按住鼠标左键瞄准连发，或用方向键攻击。空格闪避，E 或右键施放绝技，Esc 暂停。'}</span></p>
         <p><strong>单人辅助</strong><span>自动战斗${touch ? '' : '（G）'}瞄准最近的可攻击目标，反伤预警时收招。自动躲避${touch ? '' : '（H）'}避开弹幕、冲锋与劫雷。两项都开还会拾灵珠、踩金阵。手动优先，悟道由你选，联机不可用。</span></p>
         <p><strong>${art.spell}</strong><span>${art.guide}施放时清除身边妖弹。</span></p>
@@ -230,8 +234,9 @@
         <p><strong>功法合鸣</strong><span>${links}</span></p>
         <p><strong>雷劫破境</strong><span>红圈追身，走开即可；橙色「封」雷落地后仍会伤人，等电痕消散再过。穿雷墙缺口，将妖怪引出「疾」「护」雷圈，防止它们加速或免伤。</span></p>
         <p><strong>守关斗法</strong><span>守关者首次半血时回复三成气血，无敌 4 秒并狂暴。扇射、环射连发 2–3 轮。金色「无敌」时专心躲避，橙色「收招」出现就松开攻击，等红色「反伤」的 5 秒倒计时结束再出手。</span></p>
-        <p><strong>七境修行</strong><span>筑基气血上限 +40，金丹伤害 +25%，元婴移速 +20%。每境过关回满气血、刷新招式。化神后进入渡劫，闪避免伤延至 0.65 秒，注意环雷的两处缺口。飞升后击败${waves.at(-1).guard}才算通关。</span></p>
-        <p><strong>职业神通</strong><span>金丹起${touch ? '点按金色按钮' : '按 F'}施放，每 ${DIVINE_CD} 秒补一次。化神可存两次，飞升可存三次，等上一式结束即可再放。渡劫起末击清除全场妖弹。</span></p>
+        <p><strong>七境修行</strong><span>筑基气血上限 +40，金丹伤害 +25%，元婴移速 +20%，闪避冷却固定为 0.5 秒。每境过关回满气血、刷新招式。渡劫起减伤 30%，每 3 秒恢复气血上限的 5%。</span></p>
+        <p><strong>飞升终劫</strong><span>保留减伤，移速再提升 20%，每 3 秒回血提高到 10%，绝技与神通冷却减半。镇天帝君近身冲阵，司雷帝君远程施法。两尊各自回天、护体、反伤，全部击败才算通关。</span></p>
+        <p><strong>职业神通</strong><span>金丹起${touch ? '点按金色按钮' : '按 F'}施放，每 ${DIVINE_CD} 秒补一次，飞升后每 ${DIVINE_CD / 2} 秒补一次。化神可存两次，飞升可存三次，等上一式结束即可再放。渡劫起末击清除全场妖弹。</span></p>
         ${art.forms.map((f, i) => `<p><strong>${f.name}</strong><span>${waves[i + 2].realm} · ${f.guide}</span></p>`).join('')}
         <p><strong>同道历练</strong><span>共享修为，限时 10 秒各选功法。1.5 秒内相继施展绝技可合击，靠近倒地队友 1.5 秒可救援。联机时 Esc 不暂停。</span></p>
         ${records.wins ? '<p><strong>天劫模式</strong><span>敌人更多，气血提高 50%，伤害提高 35%。</span></p>' : ''}
@@ -286,7 +291,7 @@
       <h2 id="panelTitle">暂歇片刻</h2>${metrics()}
       <p class="rule">${game.art.name} · ${game.art.spell}</p><p class="copy">${game.art.guide}</p>
       ${game.stage ? `<p class="copy">${realmGuide()}</p>` : ''}${learned()}
-      <div class="keyline">${touch ? '左侧移动 · 右侧瞄准射击' : `<span><kbd>WASD</kbd> 移动</span><span>按住左键攻击</span><span><kbd>空格</kbd> 闪避</span><span><kbd>E</kbd> 绝技</span>${form() ? '<span><kbd>F</kbd> 神通</span>' : ''}`}</div>
+      <div class="keyline">${touch ? '左摇杆移动转向 · 右手长按连发' : `<span><kbd>WASD</kbd> 移动</span><span>按住左键攻击</span><span><kbd>空格</kbd> 闪避</span><span><kbd>E</kbd> 绝技</span>${form() ? '<span><kbd>F</kbd> 神通</span>' : ''}`}</div>
       ${primary('back', game.state === 'choose' ? '继续悟道' : '继续试炼')}
       <div class="sheet-links">${action('retry', '重新挑战')}${action('home', '返回山门')}</div>`, '.primary');
   }
@@ -306,13 +311,14 @@
     chime(won ? [392, 523, 659, 784, 1046] : [392, 330, 262, 196]);
     show('result', `<p class="rule">${hard ? '天劫' : '云关'} · ${game.art.name}</p>
       <h2 id="panelTitle">${won ? '飞升圆满' : '道途未尽'}</h2>
-      <p class="copy">${won ? `${chapter()}已伏，白玉天门洞开。` : `止步于「${chapter()}」 · ${game.boss ? '守关者尚余 ' + Math.ceil(game.boss.hp / game.boss.maxHp * 100) + '% 气血' : '闪避时可穿过妖群和弹幕'}`}</p>
+      <p class="copy">${won ? `${chapter()}已伏，白玉天门洞开。` : `止步于「${chapter()}」 · ${game.bosses.length > 1 ? '尚余 ' + game.bosses.filter(e => e.hp > 0).length + ' 尊帝君' : game.boss ? '守关者尚余 ' + Math.ceil(game.boss.hp / game.boss.maxHp * 100) + '% 气血' : '闪避时可穿过妖群和弹幕'}`}</p>
       ${metrics()}${learned()}<p class="copy">${unlock ? '已解锁天劫模式，可在山门开启。' : best ? '刷新了最高斩妖纪录' : '最高斩妖 ' + records.kills + ' · 通关 ' + records.wins + ' 次'}</p>
       ${primary('retry', '再入云关')}<div class="sheet-links">${action('home', '返回山门')}</div>`, '.primary');
   }
 
   function home() {
     cancelAnimationFrame(frame);
+    if (touch) viewport.content = menuViewport;
     if (locked) window.screen.orientation.unlock();
     if (autoFull && document.fullscreenElement) document.exitFullscreen().catch(() => {});
     locked = autoFull = false;
@@ -346,11 +352,12 @@
     } else {
       game.beginWave(stage - 1);
       game.ascend();
-      game.opening(7 + stage);
+      game.opening(8 + stage);
     }
   }
 
   function start(run, practice) {
+    if (touch && !game) viewport.content = menuViewport + ', maximum-scale=1, user-scalable=no';
     if (!run && !game) landscape();
     close();
     $('home').hidden = $('full').hidden = true;
@@ -370,7 +377,7 @@
       $('practiceTools').hidden = !practice;
       if (practice) { audioStart(); rehearse(practice); }
       $('ready').textContent = !ready ? '' : practice ? `${realm()} · ${reward()}　${form() ? (touch ? '点按神通试招' : '按 F 试招') : '移动或出手开战'}` :
-        touch ? '左侧移动 · 右侧长按连发，拖动转向' : 'WASD 移动，按住左键攻击 · 操作或开启辅助即开战';
+        touch ? '左摇杆移动转向 · 右手长按连发' : 'WASD 移动，按住左键攻击 · 操作或开启辅助即开战';
       $('teammates').replaceChildren();
       $('teammates').hidden = !run || run.heroes.length < 2;
       if (run) {
@@ -474,22 +481,23 @@
       write('divineName', skill.name);
       write('divineCount', stock);
       count.hidden = limit === 1;
-      button.title = `${skill.guide}每 ${DIVINE_CD} 秒恢复一次，最多 ${limit} 次。`;
+      button.title = `${skill.guide}每 ${game.divineTime} 秒恢复一次，最多 ${limit} 次。`;
       button.setAttribute('aria-label', `神通 · ${skill.name}，剩余 ${stock} 次`);
     }
-    if (limit > 1) count.style.setProperty('--filled', (1 - p.divineCd / DIVINE_CD) * 100 + '%');
+    if (limit > 1) count.style.setProperty('--filled', (1 - p.divineCd / game.divineTime) * 100 + '%');
     // 有余量时只需等当前连招结束，角标单独显示下一格的回充进度。
     button.disabled = !stock || !!active;
     if (stock && active) {
       const gap = game.art.pulse;
       cooling('divine', active.tick + (active.left - 1) * gap, .5 + (active.index + active.left - 1) * gap);
-    } else cooling('divine', stock ? 0 : p.divineCd, DIVINE_CD);
+    } else cooling('divine', stock ? 0 : p.divineCd, game.divineTime);
   }
 
   function mission() {
     const { stage, boss } = game;
-    if (boss?.haste > 0) return '守关者加速 · 拉开距离';
-    if (boss?.rage) return '狂暴 · 小心多轮弹幕';
+    if (game.bosses.some(e => e.hp > 0 && e.haste > 0)) return '守关者加速 · 拉开距离';
+    if (game.bosses.some(e => e.hp > 0 && e.rage)) return '狂暴 · 小心多轮弹幕';
+    if (game.bosses.length > 1) return '镇天冲阵 · 司雷远攻';
     if (boss) return '红圈追身 · 橙圈封路';
     if (game.waveLeft <= 6) return `劫云将至 · ${waves[stage].guard}`;
     if (stage === 1) {
@@ -503,7 +511,8 @@
   const guardTips = { spawn: '首领现身 · 无敌', shield: '首领无敌 · 躲避', reflectWarn: '反伤将至 · 收招', reflect: '反伤生效 · 停手' };
   let guardSpan = 0;
   function guardHud() {
-    const phase = game.guardPhase, left = phase ? game.boss[phase] : 0;
+    const phase = game.guardPhase;
+    const left = phase ? Math.max(...game.bosses.map(e => e.hp > 0 ? e[phase] : 0)) : 0;
     if ((battle.dataset.guard || '') !== phase) {
       if (phase) battle.dataset.guard = phase;
       else delete battle.dataset.guard;
@@ -516,7 +525,11 @@
         note(440, 220, .28, .1, 'triangle', .22);
       } else if (phase === 'reflect') note(220, 98, .4, .12, 'triangle');
     }
-    write('mission', phase ? guardTips[phase] : mission());
+    let tip = phase ? guardTips[phase] : mission();
+    if (phase === 'shield' && game.bosses.some(e => e.hp > 0 && !game.phaseOf(e))) {
+      tip = game.bosses[0].shield ? '镇天无敌 · 攻司雷' : '司雷无敌 · 攻镇天';
+    }
+    write('mission', tip);
     write('guardClock', left ? (Math.ceil(left * 10 - 1e-9) / 10).toFixed(1) + ' 秒' : '');
     if (phase) {
       guardSpan = Math.max(guardSpan, left);
@@ -526,7 +539,8 @@
 
   function hud() {
     const { player: p, stage, boss, time, waveLeft, rise } = game;
-    const fraction = boss ? Math.max(0, boss.hp) / boss.maxHp : waveLeft / waves[stage].seconds;
+    const [first, second] = game.bosses, wave = waves[stage];
+    const fraction = first ? first.hp / first.maxHp : waveLeft / wave.seconds;
     write('realm', realm());
     write('level', `${game.art.name} · ${game.level} 级`);
     write('hp', `${p.hp} / ${p.maxHp}`);
@@ -535,9 +549,16 @@
     $('xpFill').style.transform = `scaleX(${Math.min(1, game.xp / game.need)})`;
     $('waveFill').style.transform = `scaleX(${fraction})`;
     $('wave').classList.toggle('boss', !!boss);
+    $('wave').classList.toggle('dual', !!second);
+    $('twinTrack').hidden = !second;
     const final = stage === waves.length - 1;
-    write('waveName', (boss ? final ? '终劫 · ' : '渡劫 · ' : '') + chapter());
-    write('time', boss ? Math.ceil(fraction * 100) + '%' : clock(Math.ceil(waveLeft)));
+    write('waveName', second ? wave.twins[0] : (boss ? '渡劫 · ' : '') + chapter());
+    write('time', !first ? clock(Math.ceil(waveLeft)) : first.hp ? Math.ceil(fraction * 100) + '%' : '已伏');
+    if (second) {
+      write('twinName', wave.twins[1]);
+      write('twinHp', second.hp ? Math.ceil(second.hp / second.maxHp * 100) + '%' : '已伏');
+      $('twinFill').style.transform = `scaleX(${second.hp / second.maxHp})`;
+    }
     guardHud();
     write('elapsed', clock(time));
     write('kills', game.kills);
@@ -562,17 +583,13 @@
 
   function controls() {
     const held = code => +keys.has(code);
-    let mx = held('KeyD') - held('KeyA'), mz = held('KeyS') - held('KeyW');
-    let ax = held('ArrowRight') - held('ArrowLeft'), az = held('ArrowDown') - held('ArrowUp');
-    let firing = mouseDown || tap;
-    for (const stick of sticks.values()) {
-      if (stick.left) { mx = stick.x; mz = stick.y; }
-      else { ax = stick.x; az = stick.y; firing = true; }
-    }
+    const mx = moveStick ? moveStick.x : held('KeyD') - held('KeyA');
+    const mz = moveStick ? moveStick.y : held('KeyS') - held('KeyW');
+    const ax = held('ArrowRight') - held('ArrowLeft'), az = held('ArrowDown') - held('ArrowUp');
     const len = Math.hypot(ax, az), p = game.player;
-    const aim = len > .08 ? { aimX: ax / len * 9, aimZ: az / len * 9 } :
-      cursor ? view.aimAt(cursor.x, cursor.y, p, rotated.matches) : { aimX: p.ax * 9, aimZ: p.az * 9 };
-    return { ...aim, mx, mz, fire: firing || len > .08, dash, cast, divine };
+    const aim = len ? { aimX: ax / len * 9, aimZ: az / len * 9 } :
+      cursor ? view.aimAt(cursor.x, cursor.y, p, rotated.matches) : touchAim || { aimX: p.ax * 9, aimZ: p.az * 9 };
+    return { ...aim, mx, mz, fire: mouseDown || tap || attackPointer !== null || len > 0, dash, cast, divine };
   }
 
   function onlineFrame(run) {
@@ -655,43 +672,73 @@
   function touchPoint(e) {
     return rotated.matches ? { x: e.clientY, y: battle.clientHeight - e.clientX } : { x: e.clientX, y: e.clientY };
   }
-  function trackStick(s, point) {
-    const x = point.x - s.ox, y = point.y - s.oy;
-    const range = Math.max(32, Math.hypot(x, y));
-    s.x = x / range; s.y = y / range;
-    s.el.firstElementChild.style.transform = `translate(${s.x * 32}px,${s.y * 32}px)`;
+  function trackStick(point) {
+    const x = point.x - moveStick.ox, y = point.y - moveStick.oy;
+    const len = Math.hypot(x, y), scale = len > 3 ? 1 / Math.max(32, len) : 0;
+    moveStick.x = x * scale;
+    moveStick.y = y * scale;
+    // 回中或松手只停步，不让手指的细微抖动改变最后一次有效朝向。
+    if (scale) touchAim = { aimX: x / len * 9, aimZ: y / len * 9 };
+    $('leftStick').firstElementChild.style.transform = `translate(${moveStick.x * 32}px,${moveStick.y * 32}px)`;
+  }
+  function press(id) {
+    if (id === 'attack') tap = true;
+    if (id === 'dash') dash = true;
+    if (id === 'spell') cast = true;
+    if (id === 'divine') divine = true;
   }
   const battle = $('battle');
-  battle.addEventListener('contextmenu', e => e.preventDefault());
+  for (const event of ['contextmenu', 'dblclick', 'gesturestart']) {
+    battle.addEventListener(event, e => e.preventDefault(), { passive: false });
+  }
+  // 部分手机浏览器仍会在连续 touchend 后智能放大。招式在按下时触发，不依赖合成 click。
+  battle.addEventListener('touchend', e => {
+    const button = e.target.closest('button');
+    if (e.cancelable && (!button || button.classList.contains('ability'))) e.preventDefault();
+  }, { passive: false });
   battle.addEventListener('pointerdown', e => {
-    if (e.target.closest('button') || modal.open) return;
+    const button = e.target.closest('button');
+    if (modal.open || (button && (!touch || !button.classList.contains('ability') || button.disabled || e.button !== 0))) return;
     e.preventDefault();
-    battle.setPointerCapture(e.pointerId);
-    if (e.pointerType === 'touch') {
-      const point = touchPoint(e), left = point.x < battle.clientWidth / 2;
-      if ([...sticks.values()].some(s => s.left === left)) return;
-      const el = $(left ? 'leftStick' : 'rightStick');
-      const stick = { left, el, ox: point.x, oy: point.y };
+    if (button) {
+      if (button === attack) {
+        if (attackPointer !== null) return;
+        battle.setPointerCapture(e.pointerId);
+        attackPointer = e.pointerId;
+        attack.classList.add('held');
+      }
+      press(button.id);
+    } else if (e.pointerType === 'touch') {
+      const point = touchPoint(e);
+      if (moveStick || point.x >= battle.clientWidth / 2) return;
+      battle.setPointerCapture(e.pointerId);
       cursor = null;
-      if (!left) tap = true;
+      moveStick = { id: e.pointerId, ox: point.x, oy: point.y };
+      const el = $('leftStick');
       el.hidden = false;
       el.style.left = point.x + 'px'; el.style.top = point.y + 'px';
-      sticks.set(e.pointerId, stick);
-      trackStick(stick, point);
+      trackStick(point);
     } else {
+      battle.setPointerCapture(e.pointerId);
       cursor = { x: e.clientX, y: e.clientY };
       if (e.button === 0) mouseDown = tap = true;
       if (e.button === 2) cast = true;
     }
   });
   battle.addEventListener('pointermove', e => {
-    if (sticks.has(e.pointerId)) trackStick(sticks.get(e.pointerId), touchPoint(e));
-    else if (e.pointerType === 'mouse') cursor = { x: e.clientX, y: e.clientY };
+    if (e.pointerId === moveStick?.id) trackStick(touchPoint(e));
+    else if (e.pointerType === 'mouse' && e.pointerId !== attackPointer) cursor = { x: e.clientX, y: e.clientY };
   });
   function release(e) {
     if (e.pointerType === 'mouse' && !(e.buttons & 1)) mouseDown = false;
-    const stick = sticks.get(e.pointerId);
-    if (stick) { stick.el.hidden = true; sticks.delete(e.pointerId); }
+    if (e.pointerId === moveStick?.id) {
+      moveStick = null;
+      $('leftStick').hidden = true;
+    }
+    if (e.pointerId === attackPointer) {
+      attackPointer = null;
+      attack.classList.remove('held');
+    }
   }
   battle.addEventListener('pointerup', release);
   battle.addEventListener('pointercancel', release);
@@ -754,9 +801,9 @@
   $('hard').onclick = () => { hard = !hard; refreshMenu(); };
   $('pause').onclick = $('build').onclick = pause;
   for (const [mode, button] of Object.entries(assistButtons)) button.onclick = () => toggleAssist(mode);
-  $('dash').onclick = () => { dash = true; };
-  $('spell').onclick = () => { cast = true; };
-  $('divine').onclick = () => { divine = true; };
+  for (const button of battle.querySelectorAll('.ability')) {
+    button.onclick = e => { if (!touch || !e.detail) press(button.id); };
+  }
   $('sound').onclick = toggleSound;
   $('full').hidden = !document.fullscreenEnabled;
   $('full').onclick = () => document.fullscreenElement ? document.exitFullscreen() : document.documentElement.requestFullscreen();

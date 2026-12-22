@@ -196,7 +196,7 @@ class Team extends Trial {
     this.events = [];
     return {
       state, time, stage, waveLeft, rise, kills, level, xp, wait: round(wait),
-      enemies: this.enemies.filter(e => e.hp > 0 || e === this.boss).map(enemyView),
+      enemies: this.enemies.filter(e => e.hp > 0 || e.kind === 'boss').map(enemyView),
       darts: this.darts.map(d => ({ ...point(d), vx: round(d.vx), vz: round(d.vz) })),
       drops: this.drops.map(d => ({ ...point(d), xp: d.xp })),
       seals: this.seals.map(s => ({ ...point(s), radius: s.radius, progress: round(s.progress) })),

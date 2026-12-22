@@ -64,6 +64,27 @@ test('首领房仍按距离切换目标，现身和护盾时打小怪，反伤�
   assert.equal(assist.input(run, idle).divine, false);
 });
 
+test('双帝各自护体，任一反伤都收招；单独护盾时改攻另一尊', () => {
+  const run = field(), assist = new SoloAssist({ attack: true });
+  run.beginWave(6);
+  run.beginTrial();
+  const [a, b] = run.bosses;
+  a.spawn = b.spawn = 0;
+  a.shield = 3;
+  const shot = assist.input(run, idle);
+  assert.ok(shot.fire && shot.divine && shot.aimX === b.x);
+  b.reflectWarn = 1;
+  assert.equal(run.guardPhase, 'reflectWarn');
+  assert.deepEqual(assist.input(run, idle), idle);
+  b.reflectWarn = 0;
+  b.reflect = 5;
+  assert.equal(run.guardPhase, 'reflect');
+  assert.deepEqual(assist.input(run, idle), idle);
+  b.hp = 0;
+  a.shield = 0;
+  assert.equal(assist.input(run, idle).aimX, a.x);
+});
+
 test('只开躲避：安全时站定，遇弹幕、冲锋和点名雷会走开，不攻击也不浪费闪避', () => {
   for (const setup of [
     run => run.darts.push({ x: -4, z: 0, vx: 8, vz: 0, damage: 20 }),

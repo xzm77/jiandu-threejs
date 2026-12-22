@@ -4,8 +4,10 @@ globalThis.YunTrial = (() => {
 
   const RADIUS = 16, TAU = Math.PI * 2, RISE = 2.6, DIVINE_CD = 20;
   const BOSS_STORM_POWER = 1.2, WARD_TIME = 4, MIRROR_WARN = 1.2, MIRROR_TIME = 5;
-  const DASH_TIME = .15, DASH_SPEED = 28, DASH_GUARD = .4;
-  const dashGuard = stage => stage >= 5 ? .65 : DASH_GUARD;
+  const DASH_TIME = .15, DASH_SPEED = 28;
+  // 元婴后可频繁闪避，免伤只覆盖位移本身，不能靠连闪常驻。
+  const dashGuard = stage => stage >= 3 ? DASH_TIME : .4;
+  const guardOrder = ['reflect', 'reflectWarn', 'shield', 'spawn'];
   const rushTime = e => e.kind === 'boss' ? .4 : .36;
   const waves = [
     { realm: '炼气', name: '山门妖潮', seconds: 40, guard: '镇岳蛮将', hp: 3000, r: 1.02, pattern: ['rush', 'fan', 'rush'] },
@@ -14,9 +16,10 @@ globalThis.YunTrial = (() => {
     { realm: '元婴', name: '断空劫阵', seconds: 56, guard: '覆海魔尊', hp: 28800, r: 1.32, pattern: ['rush', 'nova', 'rush', 'storm'] },
     { realm: '化神', name: '长空云海', seconds: 60, guard: '吞云妖君', hp: 54000, r: 1.45, pattern: ['fan', 'rush', 'nova', 'storm', 'nova'] },
     { realm: '渡劫', name: '九霄雷池', seconds: 66, guard: '九曜劫尊', hp: 75600, r: 1.5, pattern: ['storm', 'nova', 'rush', 'storm', 'fan'] },
-    { realm: '飞升', name: '白玉天门', seconds: 72, guard: '镇天帝君', hp: 102000, r: 1.6, pattern: ['nova', 'rush', 'fan', 'storm', 'rush', 'nova'] }
+    { realm: '飞升', name: '白玉天门', seconds: 72, guard: '天门双帝', twins: ['镇天帝君', '司雷帝君'],
+      hp: 72000, r: 1.38, pattern: ['rush', 'nova', 'rush', 'fan'], rangedPattern: ['fan', 'storm', 'fan', 'nova'] }
   ];
-  const speedFor = (stage, stride) => 6.6 * (1 + stride * .12) * (stage >= 3 ? 1.2 : 1);
+  const speedFor = (stage, stride) => 6.6 * (1 + stride * .12) * (stage >= 3 ? 1.2 : 1) * (stage >= 6 ? 1.2 : 1);
   const divineLimit = stage => stage < 2 ? 0 : stage < 4 ? 1 : stage < 6 ? 2 : 3;
   const arts = {
     sword: { name: '剑修', path: '青锋', color: '#62ffe0', innate: 'pierce',
@@ -69,8 +72,8 @@ globalThis.YunTrial = (() => {
     power:  { name: '破军', cap: 5, text: '全部伤害加成 +25%。' },
     haste:  { name: '疾风诀', cap: 4, text: '主攻射速加成 +24%。' },
     crit:   { name: '会心', cap: 4, text: '会心率 +16%，会心造成双倍伤害。' },
-    stride: { name: '踏云步', cap: 3, text: '移速 +12%，闪避冷却缩短 0.35 秒。' },
-    echo:   { name: '回响', cap: 3, text: '绝技冷却缩短 2 秒，并立即刷新绝技。' },
+    stride: { name: '踏云步', cap: 3, text: '移速 +12%。元婴前闪避冷却再缩短 0.35 秒。' },
+    echo:   { name: '回响', cap: 3, text: '绝技基础冷却缩短 2 秒，并立即刷新绝技。' },
     magnet: { name: '纳灵经', cap: 3, text: '吸灵范围 +2.5，每吸收一个灵珠回复 1 点气血。' },
     body:   { name: '长生诀', cap: 4, text: '气血上限 +25，立刻回复 40 点气血。' }
   };
@@ -126,13 +129,14 @@ globalThis.YunTrial = (() => {
     get damage() {
       return (1 + this.ranks.power * .25 + (this.arena.level - 1) * .035) * (this.arena.stage >= 2 ? 1.25 : 1);
     }
-    get spellTime() { return 13 - 2 * this.ranks.echo; }
-    get dashTime() { return 2.2 - .35 * this.ranks.stride; }
+    get skillScale() { return this.arena.stage >= 6 ? .5 : 1; }
+    get spellTime() { return (13 - 2 * this.ranks.echo) * this.skillScale; }
+    get divineTime() { return DIVINE_CD * this.skillScale; }
+    get dashTime() { return this.arena.stage >= 3 ? .5 : 2.2 - .35 * this.ranks.stride; }
     get links() { return bonds.filter(b => this.ranks[b.a] && this.ranks[b.b]); }
     // 只追究预警开始后主动放出的招式，不让停手前已铺下的火阵、追雷反噬玩家。
     get reflectable() {
-      const boss = this.arena.boss;
-      return !!(boss?.reflectWarn || boss?.reflect);
+      return this.arena.bosses.some(e => e.hp > 0 && (e.reflectWarn || e.reflect));
     }
 
     linkFor(k) {
@@ -195,7 +199,8 @@ globalThis.YunTrial = (() => {
       if (!p.hp || p.invul > 0 || this.arena.state !== 'fight') return;
       if (reflected && this.arena.time < this.recoilAt) return;
       const amount = value * (this.arena.hard ? 1.35 : 1);
-      const damage = Math.round(reflected ? Math.max(1, Math.min(p.maxHp * .12, amount)) : amount);
+      const capped = reflected ? Math.max(1, Math.min(p.maxHp * .12, amount)) : amount;
+      const damage = Math.round(capped * (this.arena.stage >= 5 ? .7 : 1));
       p.hp = Math.max(0, p.hp - damage);
       // 连击按攻击者单独限频；反伤不能给玩家刷出抵御弹幕的无敌帧。
       if (reflected) this.recoilAt = this.arena.time + .75;
@@ -210,7 +215,7 @@ globalThis.YunTrial = (() => {
       if (!this.player.hp || e.hp <= 0 || e.spawn > 0 || e.shield > 0 || arena.state !== 'fight') return;
       const crit = arena.random() < .05 + .16 * this.ranks.crit;
       // 首次破相锁在半血，回天和过量伤害都不计入本次战力。
-      const floor = e === arena.boss && !e.rage ? Math.ceil(e.maxHp / 2) : 0;
+      const floor = e.kind === 'boss' && !e.rage ? Math.ceil(e.maxHp / 2) : 0;
       const damage = Math.min(e.hp - floor, Math.round(base * this.damage * (crit ? 2 : 1)));
       const rebound = reflectable && e.reflect > 0;
       e.hp -= damage;
@@ -229,9 +234,9 @@ globalThis.YunTrial = (() => {
       this.slain++;
       arena.kills++;
       this.notify('kill', e);
-      if (e === arena.boss) {
-        // 本帧余下的弹幕不能把已过关的修士击倒。招式遍历结束后再统一切换战场。
-        arena.darts.length = 0;
+      if (e.kind === 'boss') {
+        // 最后一位守关者倒下才清弹，避免双帝战中途提前结算。
+        if (arena.trialCleared) arena.darts.length = 0;
       } else {
         arena.drops.push({ x: e.x, z: e.z, xp: foes[e.kind].xp, magnet: false });
       }
@@ -330,7 +335,7 @@ globalThis.YunTrial = (() => {
           if (dist(e, s) > s.radius + e.r || e.spawn > 0 || e.hp <= 0) continue;
           if (thunder) {
             this.notify('bolt', { x: e.x, z: e.z });
-            if (e !== this.arena.boss && !e.shield) e.stun = .5;
+            if (e.kind !== 'boss' && !e.shield) e.stun = .5;
           }
           this.hit(e, thunder ? 82 : 50, s.reflectable);
         }
@@ -342,8 +347,8 @@ globalThis.YunTrial = (() => {
     invoke() {
       const { player: p, kind, arena: { stage } } = this;
       if (this.divine || p.divineSpent >= divineLimit(stage)) return;
-      // 两次神通共用一条回充队列，打出第二次不重置第一格的进度。
-      if (!p.divineSpent) p.divineCd = DIVINE_CD;
+      // 多次神通共用一条回充队列，连续出招不重置第一格的进度。
+      if (!p.divineSpent) p.divineCd = this.divineTime;
       p.divineSpent++;
       this.protect(.55, this.ranks.body);
       const form = this.art.forms[stage - 2];
@@ -355,9 +360,8 @@ globalThis.YunTrial = (() => {
 
     divineTargets(delay = 0) {
       const { arena, player } = this;
-      const priority = e => e === arena.boss ? -1 : dist(e, player);
       return arena.enemies.filter(e => e.hp > 0 && e.spawn <= delay && e.shield <= delay)
-        .sort((a, b) => priority(a) - priority(b));
+        .sort((a, b) => (b.kind === 'boss') - (a.kind === 'boss') || dist(a, player) - dist(b, player));
     }
 
     smite(dt) {
@@ -367,7 +371,7 @@ globalThis.YunTrial = (() => {
       const { stage } = arena;
       if (kind === 'fire' && stage >= 3) {
         for (const e of arena.enemies) {
-          if (e === arena.boss || e.shield || e.spawn > 0 || e.hp <= 0) continue;
+          if (e.kind === 'boss' || e.shield || e.spawn > 0 || e.hp <= 0) continue;
           e.rush = e.warning = 0;
           e.stun = Math.max(e.stun, dt);
           e.x *= 1 - 1.5 * dt;
@@ -397,7 +401,7 @@ globalThis.YunTrial = (() => {
         }
       } else if (kind === 'fire') {
         for (const e of arena.enemies) {
-          if (e !== arena.boss && !e.shield && e.spawn <= 0) e.stun = .9;
+          if (e.kind !== 'boss' && !e.shield && e.spawn <= 0) e.stun = .9;
           const burst = (400 + (stage - 2) * 90) * (stage >= 6 ? 2 : 1);
           this.hit(e, s.left === 1 ? burst : 190, s.reflectable);
         }
@@ -416,7 +420,7 @@ globalThis.YunTrial = (() => {
     act(dt, { mx = 0, mz = 0, aimX, aimZ, fire, dash, cast, divine }) {
       const p = this.player;
       for (const k of ['dash', 'dashCd', 'spellCd', 'divineCd', 'invul', 'ward', 'fireCd']) p[k] = countdown(p[k], dt);
-      if (p.divineSpent && p.divineCd <= 1e-9) p.divineCd = --p.divineSpent ? DIVINE_CD : 0;
+      if (p.divineSpent && p.divineCd <= 1e-9) p.divineCd = --p.divineSpent ? this.divineTime : 0;
       p.attack = Math.max(0, p.attack - dt * 6);
       p.hit = Math.max(0, p.hit - dt * 4);
       const length = Math.hypot(mx, mz);
@@ -503,20 +507,32 @@ globalThis.YunTrial = (() => {
 
     get extra() { return Math.max(0, this.heroes.filter(h => !h.gone).length - 1); }
     get spawnRate() { return 1 + this.extra * .45; }
-    get enemyLimit() { return 44 + this.extra * 6; }
+    get enemyLimit() { return 50 + this.extra * 6; }
     get need() {
       // 队伍共享修为；后段拉长每次悟道的间隔，避免飞升前抽空功法。
       return 4 + Math.floor((this.level - 1) * (3.35 + this.extra * .85) + Math.max(0, this.level - 15) * 2.4);
     }
     get realm() { return waves[this.stage].realm; }
-    get guardPhase() {
-      const e = this.boss;
-      if (!e || e.hp <= 0) return '';
-      if (e.spawn > 0) return 'spawn';
-      if (e.shield > 0) return 'shield';
-      if (e.reflectWarn > 0) return 'reflectWarn';
-      return e.reflect > 0 ? 'reflect' : '';
+    // 双帝固定按出场顺序占据血条，锁敌与地图机制则只跟踪仍在场的首领。
+    get boss() { return this.bosses.find(e => e.hp > 0) || this.bosses[0] || null; }
+    get trialCleared() { return this.bosses.length > 0 && this.bosses.every(e => e.hp <= 0); }
+
+    scanTargets() {
+      let target, range = Infinity, count = 0;
+      for (const e of this.enemies) {
+        if (e.spawn > 0 || e.shield > 0 || e.hp <= 0) continue;
+        count++;
+        const d = dist(this.player, e);
+        if (d < range) { range = d; target = e; }
+      }
+      return { target, range, count };
     }
+
+    get guardPhase() {
+      return guardOrder.find(k => this.bosses.some(e => e.hp > 0 && e[k] > 0)) || '';
+    }
+
+    phaseOf(e) { return guardOrder.find(k => e[k] > 0) || ''; }
 
     addFighter(kind, notify) {
       const hero = new Fighter(kind, notify, this);
@@ -524,7 +540,7 @@ globalThis.YunTrial = (() => {
       return hero;
     }
 
-    opening(count = 7 + this.extra * 2) {
+    opening(count = 8 + this.extra * 2) {
       for (let i = 0; i < count; i++) this.spawn('imp', angular(i * TAU / count, 9 + i % 5));
     }
 
@@ -573,7 +589,10 @@ globalThis.YunTrial = (() => {
         ax: (p.x - pos.x) / d, az: (p.z - pos.z) / d,
         cd: boss ? .4 + this.random() * .42 : .65 + this.random(), cycle: 0, hit: 0, attack: 0,
         stun: 0, frozen: 0, warning: 0, rush: 0, moving: false, rage: false, shield: 0, haste: 0 };
-      if (boss) Object.assign(e, { rounds: 0, guardCd: 6, nextWard: false, reflectWarn: 0, reflect: 0 });
+      if (boss) {
+        Object.assign(e, { rounds: 0, guardCd: 6, nextWard: false, reflectWarn: 0, reflect: 0 });
+        this.bosses.push(e);
+      }
       this.enemies.push(e);
       return e;
     }
@@ -612,9 +631,10 @@ globalThis.YunTrial = (() => {
     }
 
     warn(e, d, p) {
-      const boss = e === this.boss;
+      const boss = e.kind === 'boss';
       if (boss) {
-        const pattern = waves[this.stage].pattern;
+        const wave = waves[this.stage];
+        const pattern = e === this.bosses[1] ? wave.rangedPattern : wave.pattern;
         e.intent = pattern[e.cycle++ % pattern.length];
       } else if (e.kind === 'brute' && d < 11) e.intent = 'rush';
       else if (e.kind === 'wisp' && d < 14) e.intent = 'fan';
@@ -634,7 +654,7 @@ globalThis.YunTrial = (() => {
     }
 
     release(e) {
-      const boss = e === this.boss;
+      const boss = e.kind === 'boss';
       e.attack = 1;
       // 收招从最后一轮算起，缩短连射也要给玩家留出还击时间。
       e.cd = boss ? (e.rage ? 1.25 : 1.7) + Math.max(0, 4 - this.stage) * .085 : e.kind === 'brute' ? 3.4 : 2.35;
@@ -674,7 +694,7 @@ globalThis.YunTrial = (() => {
         e.moving = false;
         if (e.spawn > 0) { e.spawn -= dt; continue; }
         if (e.shield > 0) e.shield = countdown(e.shield, dt);
-        else if (e === this.boss) this.defend(e, dt);
+        else if (e.kind === 'boss') this.defend(e, dt);
         e.haste = Math.max(0, e.haste - dt);
         if (e.stun > 0) { e.stun -= dt; continue; }
         if (e.warning > 0) {
@@ -691,14 +711,14 @@ globalThis.YunTrial = (() => {
           const d = dist(p, e) || .001;
           e.ax = (p.x - e.x) / d;
           e.az = (p.z - e.z) / d;
-          const slow = e.frozen > 0 ? e.frost * (e === this.boss ? .125 : .25) : 0;
+          const slow = e.frozen > 0 ? e.frost * (e.kind === 'boss' ? .125 : .25) : 0;
           e.frozen -= dt;
-          const ranged = e.kind === 'wisp' || (e === this.boss && this.stage === 1);
+          const ranged = e.kind === 'wisp' || (e.kind === 'boss' && this.stage === 1) || e === this.bosses[1];
           const sign = ranged ? Math.sign(d - 8) * (Math.abs(d - 8) > .65) : 1;
           const step = sign * e.speed * (e.rage ? 1.2 : 1) * (e.haste ? 1.55 : 1) * (1 - slow) * dt;
           e.x += step * e.ax;
           e.z += step * e.az;
-          if (e === this.boss && ranged) bound(e, RADIUS - e.r);
+          if (e.kind === 'boss' && ranged) bound(e, RADIUS - e.r);
           e.moving = step !== 0;
           e.cd -= dt;
           if (e.kind !== 'imp' && e.cd <= 0) this.warn(e, d, p);
@@ -710,7 +730,7 @@ globalThis.YunTrial = (() => {
 
       // 只推开主动追击者，避免已锁定的冲锋偏离地面预警线。
       for (const e of this.enemies) {
-        if (e === this.boss || e.rush > 0 || e.warning > 0 || e.hp <= 0 || e.spawn > 0) continue;
+        if (e.kind === 'boss' || e.rush > 0 || e.warning > 0 || e.hp <= 0 || e.spawn > 0) continue;
         for (const other of this.enemies) {
           if (e === other || other.hp <= 0 || other.spawn > 0) continue;
           const dx = e.x - other.x, dz = e.z - other.z, gap = e.r + other.r;
@@ -727,7 +747,8 @@ globalThis.YunTrial = (() => {
     beginWave(stage) {
       this.stage = stage;
       this.waveLeft = waves[stage].seconds;
-      this.boss = null;
+      this.bosses = [];
+      this.regenCd = 3;
       this.spawnCd = stage ? .25 : 1.5;
       this.stormCd = 3;
       this.stormIndex = 0;
@@ -742,19 +763,23 @@ globalThis.YunTrial = (() => {
 
     beginTrial() {
       this.waveLeft = 0;
-      this.enemies.length = this.seals.length = this.darts.length = this.rifts.length = 0;
+      this.enemies.length = this.bosses.length = this.seals.length = this.darts.length = this.rifts.length = 0;
       this.spawnCd = 3.5;
       this.stormCd = 1.1;
       this.stormIndex = 0;
       const p = this.nearest({ x: 0, z: 0 }).player;
-      this.boss = this.spawn('boss', { x: 0, z: p.z > -2 ? -8 : 8 });
+      const z = p.z > -2 ? -8 : 8;
+      if (waves[this.stage].twins) {
+        this.spawn('boss', { x: -6, z });
+        this.spawn('boss', { x: 6, z }).cd += 1.1;
+      } else this.spawn('boss', { x: 0, z });
       this.notify('trial', { stage: this.stage });
     }
 
     ascend() {
       const final = this.stage === waves.length - 1;
       this.darts.length = this.rifts.length = 0;
-      if (final) this.enemies = [this.boss];
+      if (final) this.enemies = this.bosses.slice();
       else this.beginWave(this.stage + 1);
       for (const h of this.heroes) if (!h.gone) h.restore();
       for (const drop of this.drops) drop.magnet = true;
@@ -823,7 +848,7 @@ globalThis.YunTrial = (() => {
           this.spawn(kind);
           if (this.enemies.length < this.enemyLimit && this.random() < .26 + this.stage * .1) this.spawn('imp');
           const progress = 1 - this.waveLeft / waves[this.stage].seconds;
-          this.spawnCd = Math.max(.36, (.89 - this.stage * .1 - progress * .09) * .84) * (this.hard ? .82 : 1);
+          this.spawnCd = Math.max(this.stage >= 6 ? .3 : .33, (.89 - this.stage * .1 - progress * .09) * .78) * (this.hard ? .82 : 1);
         }
       }
       for (const seal of this.seals) {
@@ -853,7 +878,7 @@ globalThis.YunTrial = (() => {
           for (const e of this.enemies) {
             if (e.spawn > 0 || e.hp <= 0 || dist(r, e) > r.radius) continue;
             if (r.boon === 'haste') e.haste = 3;
-            else if (e !== this.boss || !(e.shield || e.reflect || e.reflectWarn)) {
+            else if (e.kind !== 'boss' || !(e.shield || e.reflect || e.reflectWarn)) {
               e.shield = 1.25;
               e.stun = e.frozen = 0;
             }
@@ -904,15 +929,19 @@ globalThis.YunTrial = (() => {
         }
         return;
       }
+      if (this.stage >= 5 && (this.regenCd -= dt) <= 1e-9) {
+        this.regenCd += 3;
+        for (const h of this.heroes) h.heal(Math.round(h.player.maxHp * (this.stage >= 6 ? .1 : .05)));
+      }
       this.waves(dt);
       if (this.state !== 'fight') return;
       this.act(dt, input);
       if (this.state !== 'fight') return;
       this.fly(dt);
       if (this.state !== 'fight') return;
-      if (this.boss && this.boss.hp <= 0) { this.ascend(); return; }
+      if (this.trialCleared) { this.ascend(); return; }
       this.moveFoes(dt);
-      this.enemies = this.enemies.filter(e => e.hp > 0);
+      this.enemies = this.enemies.filter(e => e.hp > 0 || e.kind === 'boss');
       if (this.state === 'fight') this.collect(dt);
     }
   }
@@ -921,19 +950,14 @@ globalThis.YunTrial = (() => {
   function attackInput(run, input) {
     if (run.reflectable || input.fire || input.cast || input.divine || input.dash) return;
     const p = run.player;
-    let target, range = Infinity, count = 0;
-    for (const e of run.enemies) {
-      if (e.spawn > 0 || e.shield > 0 || e.hp <= 0) continue;
-      count++;
-      const d = dist(p, e);
-      if (d < range) { range = d; target = e; }
-    }
+    const { target, range, count } = run.scanTargets();
     if (!target) return;
     input.aimX = target.x - p.x;
     input.aimZ = target.z - p.z;
     input.fire = true;
     input.cast = !p.spellCd && !run.spell && range < 9;
-    input.divine = !run.guardPhase && !run.divine && p.divineSpent < divineLimit(run.stage) && (!!run.boss || count >= 4);
+    const canStrike = run.boss ? run.bosses.some(e => e.hp > 0 && !run.phaseOf(e)) : count >= 4;
+    input.divine = canStrike && !run.divine && p.divineSpent < divineLimit(run.stage);
   }
 
   // 同时开战斗和躲避时才主动赶路。只开躲避时，安全就留在原地。

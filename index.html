@@ -17,6 +17,7 @@
   <svg width="0" height="0" class="symbols" aria-hidden="true" xmlns="http://www.w3.org/2000/svg">
     <defs>
       <symbol id="i-sword" viewBox="0 0 32 32"><path d="M10 18 23 5 29 3 27 9 14 22M7 15l10 10M12 20l-7 7M4 26l2 2M15 17 25 7M8 24c-1 5-4 2-6 6"/></symbol>
+      <symbol id="i-attack" viewBox="0 0 40 40"><path d="m14 22 15-16 8-3-3 8-16 15m-7-8 11 11m-8-4-8 8-2-2 8-8m6-1 14-14"/><path d="M6 19C8 11 15 6 23 5M14 34c11 3 20-5 22-16-4 8-11 14-22 16Z"/></symbol>
       <symbol id="i-fire" viewBox="0 0 32 32"><path d="M16 29C6 29 2 20 8 11c0 4 2 6 3 6C9 9 18 9 15 2c10 5 4 14 9 13 1-1 1-3 1-5 8 12-1 19-9 19Z"/><path d="M15 29c-7-4 1-8 1-13 1 4 9 10 1 13"/></symbol>
       <symbol id="i-thunder" viewBox="0 0 32 32"><path d="M18 2 6 18h9l-2 12 13-17h-9Z"/><path d="M11 5 6 11M20 26l6-7"/></symbol>
       <symbol id="i-swordArt" viewBox="0 0 32 32"><path d="M16 2v7m-8-3 2 3h12l2-3M12 9l1 12 3 9 3-9 1-12m-4 3v11M3 16l6 6m-5 3 6 1m19-10-6 6m5 3-6 1"/></symbol>
@@ -72,7 +73,7 @@
       <span><kbd>E</kbd> 绝技</span>
       <span><kbd>F</kbd> 金丹神通</span>
     </div>
-    <p class="touch-hint">开战切换横屏 · 左手移动 · 右手长按连发</p>
+    <p class="touch-hint">开战切换横屏 · 左摇杆移动转向 · 右手长按连发</p>
     <noscript>请开启浏览器 JavaScript 后再试。</noscript>
   </main>
 
@@ -94,8 +95,16 @@
       </div>
     </div>
     <div id="wave">
-      <div class="wave-title"><span id="waveName"></span><b id="time"></b></div>
-      <div class="bar"><i id="waveFill"></i></div>
+      <div class="wave-tracks">
+        <div>
+          <div class="wave-title"><span id="waveName"></span><b id="time"></b></div>
+          <div class="bar"><i id="waveFill"></i></div>
+        </div>
+        <div id="twinTrack" hidden>
+          <div class="wave-title"><span id="twinName"></span><b id="twinHp"></b></div>
+          <div class="bar"><i id="twinFill"></i></div>
+        </div>
+      </div>
       <div id="directive">
         <span id="mission" role="status"></span><b id="guardClock" aria-hidden="true"></b>
         <i id="guardFill" aria-hidden="true"></i>
@@ -128,7 +137,11 @@
       <button id="build" aria-label="查看功法与暂停"><svg class="icon"><use href="#i-guide"/></svg>功法 <kbd>Esc</kbd></button>
       <div id="bonds"></div>
     </div>
-    <div class="abilities">
+    <div class="abilities" role="group" aria-label="战斗招式">
+      <button id="attack" class="ability" aria-label="沿角色朝向攻击，长按连发">
+        <span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-attack"/></svg></span>
+        <span>攻击</span>
+      </button>
       <button id="dash" class="ability" aria-label="踏云闪避">
         <span class="disc"><svg class="icon"><use href="#i-stride"/></svg><i></i><b></b></span>
         <span><kbd>空格</kbd> 闪避</span>
@@ -147,7 +160,6 @@
     </div>
     <div id="elapsed"></div>
     <div id="leftStick" class="stick" hidden><i></i></div>
-    <div id="rightStick" class="stick" hidden><i></i></div>
   </section>
 
   <div class="corner">

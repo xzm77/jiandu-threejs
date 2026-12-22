@@ -231,8 +231,31 @@ test('同级悟道发各自流派的本命牌，飞升后招式、金身和护�
   assert.equal(Object.assign(Object.create(YunTrial.Trial.prototype), frame).need, run.need);
 });
 
+test('联机飞升恢复不复活倒地者，双帝血条按序同步，击败一尊不影响另一尊和队伍状态', () => {
+  const run = party(), [a, b] = run.heroes;
+  run.beginWave(6);
+  run.spawnCd = run.stormCd = 99;
+  a.player.hp = 50;
+  b.hurt(999);
+  for (let i = 0; i < 180; i++) run.step(dt);
+  assert.equal(a.player.hp, 61);
+  assert.equal(b.player.hp, 0);
+  run.beginTrial();
+  const [left, right] = run.bosses;
+  left.spawn = right.spawn = 0;
+  a.hit(left, 1e6);
+  left.shield = 0;
+  a.hit(left, 1e6);
+  run.step(dt, new Map([[a.id, { dash: true, cast: true, divine: true }]]));
+  const frame = run.snapshot(), p = frame.heroes[0].player;
+  assert.deepEqual([p.dashCd, p.spellCd, p.divineCd], [.5, 6.5, 10]);
+  assert.deepEqual(frame.enemies.map(e => [e.id, e.hp]), [[left.id, 0], [right.id, right.maxHp]]);
+  assert.equal(frame.rise, 0);
+  assert.equal(frame.heroes[1].player.hp, 0);
+});
+
 // 每 100 ms 做一次操作选择；全程只走位、瞄准、施法、选牌，不改波次、怪物、时间、血量或伤害。
-for (const count of [2, 4]) test(`${count} 人从炼气至飞升并击败第七位守关者`, t => {
+for (const count of [2, 4]) test(`${count} 人从炼气至飞升并击败天门双帝`, t => {
   const run = party(count), inputs = new Map(), trials = [], stages = [], fights = [], invokes = [];
   let trialStart;
   const want = ['split','glyph','charge','power','haste','blast','chain','wheel','ward','peal','crit','body'];
@@ -287,7 +310,7 @@ for (const count of [2, 4]) test(`${count} 人从炼气至飞升并击败第七�
   if (run.state !== 'won') t.diagnostic(`${run.realm} · 守关者 ${run.boss?.hp} · ${run.guardPhase}`);
   assert.deepEqual(trials, [0, 1, 2, 3, 4, 5, 6]);
   assert.deepEqual(stages, [1, 2, 3, 4, 5, 6]);
-  assert.equal(fights.length, 7);
+  assert.equal(fights.length, 8);
   assert.equal(new Set(invokes).size, count);
   assert.equal(run.state, 'won');
   assert.equal(run.rise, 0);

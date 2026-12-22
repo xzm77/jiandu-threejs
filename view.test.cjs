@@ -41,7 +41,7 @@ test('手机横置前后的同一擂台位置映射到相同的瞄准方向', ()
 });
 
 for (const kind of Object.keys(YunTrial.arts)) {
-  test(`${YunTrial.arts[kind].name}：七境模型、守关护体与反伤、封路雷、金光与五式神通的绘制参数`, () => {
+  test(`${YunTrial.arts[kind].name}：七境称号与模型、双帝护体与反伤、封路雷、金光与五式神通的绘制参数`, () => {
     const view = Object.assign(Object.create(YunView.prototype), {
       el: { style: {} }, ground: context(), effects: context(), gl: { render() {} },
       scene: new THREE.Scene(), pool: {}, bodies: new Map()
@@ -60,8 +60,10 @@ for (const kind of Object.keys(YunTrial.arts)) {
     run.ranks[run.art.pages[0]] = 2;
     for (let stage = 0; stage < 7; stage++) {
       assert.equal(run.stage, stage);
-      run.act(1 / 60, { cast: kind === 'fire' });
+      run.act(1 / 60, { cast: kind === 'fire', dash: stage >= 3 });
       draw();
+      assert.ok(view.effects.labels.has(['小小练气', '区区筑基', '逆天改命', '元婴真人', '化神真君', '渡劫老祖', '天下无敌'][stage]));
+      assert.ok(!view.effects.labels.has('无敌'));
       if (kind === 'fire') assert.ok(view.effects.labels.has('金身'));
       if (kind === 'sword') assert.equal(run.orbit.length, 4);
       run.restore();
@@ -70,6 +72,16 @@ for (const kind of Object.keys(YunTrial.arts)) {
       assert.equal(run.guardPhase, 'spawn');
       draw();
       assert.ok(view.effects.labels.has('无敌'));
+      const twin = run.bosses[1];
+      if (stage === 6) {
+        assert.ok(view.effects.labels.has('镇天帝君') && view.effects.labels.has('司雷帝君'));
+        assert.notEqual(view.bodies.get(boss).key, view.bodies.get(twin).key);
+        twin.spawn = 0;
+        twin.reflect = 2;
+        draw();
+        assert.ok(view.effects.labels.has('无敌') && view.effects.labels.has('反伤'));
+        twin.reflect = 0;
+      }
       boss.spawn = 0;
       boss.shield = boss.haste = 1;
       run.storm(); run.storm(); run.storm();
@@ -128,6 +140,12 @@ for (const kind of Object.keys(YunTrial.arts)) {
         assert.equal(view.rites.length, 0);
       }
       boss.hp = 0;
+      if (twin) {
+        draw();
+        assert.ok(!view.effects.labels.has('镇天帝君') && view.effects.labels.has('司雷帝君'));
+        assert.equal(view.bodies.get(boss).root.visible, false);
+        twin.hp = 0;
+      }
       run.ascend();
       for (const matches of [true, false]) {
         motion.matches = matches;

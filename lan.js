@@ -158,7 +158,7 @@ globalThis.YunLan = function ({ show, close, home, icon, primary, action, closeB
     const mine = msg.heroes.find(h => h.id === room.me);
     const { kind, art, player, ranks, choices, rerolls, spell, shots, orbit } = mine;
     Object.assign(arena, msg, { online: true, me: room.me, kind, art, player, ranks, choices, rerolls, spell, shots, orbit,
-      divine: mine.divine, boss: msg.enemies.find(e => e.kind === 'boss') || null });
+      arena, divine: mine.divine, bosses: msg.enemies.filter(e => e.kind === 'boss') });
     if (msg.state === 'won' || msg.state === 'lost') {
       onFinish(arena);
       mode = msg.state === 'won' ? 'clear' : 'hunt';
