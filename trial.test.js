@@ -45,6 +45,116 @@ test('升级暂停计时；每次三选一且不重复，重抽和连携生效',
   assert.equal(run.links.length, 1);
 });
 
+test('职业首选、重悟及后续牌池不会串门，流派功法不会超过上限', () => {
+  for (const [kind, core] of Object.entries({ sword: 'wheel', fire: 'ward', thunder: 'charge' })) {
+    const run = new Trial(kind, { random: seeded(11) });
+    const deck = YunTrial.pagesFor(kind);
+    for (let i = 0; i < 30; i++) {
+      run.level++;
+      run.offer();
+      if (!i) {
+        assert.equal(run.choices[0], core);
+        const first = run.choices;
+        run.offer(true);
+        assert.equal(new Set([...first, ...run.choices]).size, 6);
+      }
+      assert.ok(run.choices.length > 0 && run.choices.every(k => deck.includes(k) && run.ranks[k] < YunTrial.books[k].cap));
+      if (run.art.pages.some(k => run.ranks[k] < YunTrial.books[k].cap)) assert.ok(run.art.pages.includes(run.choices[0]));
+      run.choose(0);
+    }
+    for (const k of ['wheel','rain','split','pierce','ward','glyph','charge','peal']) {
+      if (!run.art.pages.includes(k)) assert.equal(run.ranks[k], 0);
+    }
+  }
+});
+
+test('游剑轨迹与伤害判定同源，合鸣翻倍，剑雨扩阵并随剑潮延长', () => {
+  const run = new Trial('sword', { random: () => .5 });
+  run.beginWave(0);
+  Object.assign(run.ranks, { wheel: 2, rain: 2, frost: 1 });
+  run.act(dt, {});
+  assert.equal(run.orbit.length, 4);
+  const radius = () => Math.hypot(run.orbit[0].x, run.orbit[0].z);
+  const r = radius();
+  const enemy = run.spawn('brute', run.orbit[0]);
+  run.act(dt, {});
+  run.act(dt, {});
+  assert.equal(enemy.maxHp - enemy.hp, 50);
+  run.time = .2;
+  run.act(dt, {});
+  assert.ok(Math.abs(radius() - r) > .4);
+  const near = radius();
+  run.act(dt, { cast: true });
+  assert.ok(radius() > near + 1);
+  assert.equal(run.spell.left, 9);
+});
+
+test('金身符免伤有时限，长生诀使神通也能护身，逐魂焰随阵内近敌移动', () => {
+  const run = new Trial('fire');
+  run.beginWave(2);
+  Object.assign(run.ranks, { ward: 1, glyph: 1, haste: 1 });
+  const enemy = run.spawn('brute', { x: 5, z: 1 });
+  run.act(dt, { cast: true, aimX: 4, aimZ: 0 });
+  const p = run.player;
+  assert.equal(p.ward, 1.5);
+  assert.deepEqual([run.spell.x, run.spell.z], [enemy.x, enemy.z]);
+  for (let i = 0; i < 89; i++) run.act(dt, {});
+  run.hurt(25);
+  assert.equal(p.hp, p.maxHp);
+  run.act(dt, {});
+  run.hurt(25);
+  assert.equal(p.hp, p.maxHp - 25);
+  run.ranks.body = 1;
+  run.invoke();
+  assert.equal(p.ward, 1.5);
+  run.restore();
+  assert.equal(p.ward, 0);
+});
+
+test('雷矢第三击落雷，震霄诀同时延长绝技和神通，护体雷池连续清弹', () => {
+  const run = new Trial('thunder', { random: () => .5 });
+  run.beginWave(2);
+  const e = run.spawn('brute', { x: 9, z: 0 });
+  e.hp = 10000;
+  Object.assign(run.ranks, { charge: 1, peal: 2, echo: 1 });
+  for (let i = 0; i < 3; i++) run.impact({ power: 16 }, e);
+  assert.equal(10000 - e.hp, 20 + 20 + 65);
+  run.cast(0, 0);
+  assert.equal(run.spell.left, 9);
+  run.darts.push({ x: 3, z: 0 }, { x: 6, z: 0 });
+  run.channel(dt);
+  assert.equal(9895 - e.hp, Math.round(82 * run.damage));
+  assert.deepEqual(run.darts.map(d => d.x), [6]);
+  run.invoke();
+  assert.equal(run.divine.left, 8);
+  const hp = e.hp;
+  for (let i = 0; i < 8; i++) run.smite(i ? .3 : .5);
+  assert.equal(hp - e.hp, 7 * Math.round(195 * run.damage) + Math.round(390 * run.damage));
+});
+
+test('妖潮开场七只、加快增援且不超上限，后两境环雷留双缺口，闪避免伤延长', () => {
+  const run = new Trial('sword', { random: () => .1 });
+  assert.equal(run.enemies.length, 7);
+  run.waves(1.5);
+  assert.ok(run.spawnCd < .76);
+  for (let i = 0; i < 35; i++) run.waves(.9);
+  assert.equal(run.enemies.length, 44);
+  for (const stage of [5, 6]) {
+    run.beginWave(stage);
+    run.restore();
+    run.player.invul = 0;
+    run.act(dt, { dash: true, mx: 1 });
+    assert.equal(run.player.invul, .65);
+    run.beginTrial();
+    run.stormIndex = 4;
+    run.storm();
+    const ring = run.rifts.filter(r => r.delay === 1.65);
+    assert.equal(ring.length, 8);
+    const gaps = ring.filter((r, i) => Math.hypot(r.x - ring[(i+1)%8].x, r.z - ring[(i+1)%8].z) > 9);
+    assert.equal(gaps.length, 2);
+  }
+});
+
 test('金阵必须在圈内聚气且只能结算一次，红圈按预警位置结算', () => {
   const run = new Trial('fire');
   run.beginWave(1);
@@ -138,7 +248,7 @@ test('渡劫连续点名，锁定后可以走开，雷墙留活口，御雷免�
   assert.ok(e.hp <= 0);
 });
 
-test('五境守关者气血提高 20%，半血只回天一次，过量、多段与回血不虚增或扣减战力', () => {
+test('前五境守关者气血提高 20%，半血只回天一次，过量、多段与回血不虚增或扣减战力', () => {
   const before = [2500, 6000, 13500, 24000, 45000];
   for (const [stage, hp] of before.entries()) {
     const heals = [];
@@ -265,12 +375,12 @@ test('扇射、环射每组随机 2–3 轮，间隔 0.6–0.9 秒且错角；�
 });
 
 test('渡劫雷先等守关者现身，狂暴后仍留足预警和走位时间，妖潮雷不变', () => {
-  for (const [stage, interval] of [2.4, 2.25, 2.1, 1.95, 1.8].entries()) {
+  for (const [stage, interval] of [2.4, 2.25, 2.1, 1.95, 1.8, 1.65, 1.6].entries()) {
     const run = new Trial('sword');
     run.beginWave(stage);
     if (stage >= 2) {
       run.storm();
-      assert.equal(run.stormCd, 4.4 - .44 * stage);
+      assert.equal(run.stormCd, Math.max(2.2, 4.4 - .44 * stage));
       run.waves(1.18);
       assert.equal(run.player.maxHp - run.player.hp, 15);
     }
@@ -362,8 +472,8 @@ test('封路雷选取前路空地，落地仅触发一次，残电会伤到后�
   assert.equal(strikes, zones.length);
 });
 
-for (const [kind, counts] of Object.entries({ sword: [1,2,3], fire: [3,5,7], thunder: [6,8,12] })) {
-  test(`${arts[kind].name}金丹领悟、元婴变招、化神延长，不覆盖前一招或影响绝技`, () => {
+for (const [kind, counts] of Object.entries({ sword: [1,2,3,4,5], fire: [3,5,7,9,11], thunder: [6,8,12,14,16] })) {
+  test(`${arts[kind].name}金丹至飞升五式神通，末击清弹，不覆盖前一招或影响绝技`, () => {
     const events = [];
     const run = new Trial(kind, { random: () => .5, notify: (type, data) => events.push({ type, ...data }) });
     for (const stage of [0, 1]) {
@@ -372,7 +482,7 @@ for (const [kind, counts] of Object.entries({ sword: [1,2,3], fire: [3,5,7], thu
       assert.equal(run.divine, null);
       assert.equal(run.player.divineCd, 0);
     }
-    for (const stage of [2, 3, 4]) {
+    for (const stage of [2, 3, 4, 5, 6]) {
       events.length = 0;
       run.beginWave(stage);
       run.restore();
@@ -396,7 +506,7 @@ for (const [kind, counts] of Object.entries({ sword: [1,2,3], fire: [3,5,7], thu
       assert.ok(guard.hp < 10000 && inner.hp < 10000);
       if (kind === 'sword') {
         assert.equal(run.darts.length, 0);
-        assert.deepEqual(impacts.map(e => e.x), [0,12,12].slice(0, count));
+        assert.deepEqual(impacts.map(e => e.x), [0, ...Array(count - 1).fill(12)]);
         if (stage === 2) assert.equal(10000 - inner.hp, 2 * (10000 - guard.hp));
       } else if (kind === 'fire') {
         assert.ok(inner.stun > 0 && !guard.stun);
@@ -406,8 +516,9 @@ for (const [kind, counts] of Object.entries({ sword: [1,2,3], fire: [3,5,7], thu
         assert.equal(events.filter(e => e.type === 'bolt').length, count * 2);
         assert.deepEqual(run.darts.map(d => d.x), [1,5,9].slice(stage - 2));
       }
+      if (stage >= 5) assert.equal(run.darts.length, 0);
       run.act(dt, { divine: true });
-      assert.equal(!!run.divine, stage === 4);
+      assert.equal(!!run.divine, stage >= 4);
     }
   });
 }
@@ -426,7 +537,7 @@ test('元婴剑修开场清怪后，第二剑仍能追斩即将现身的敌人',
 
 test('化神两格按顺序回充，第二次施放不抹掉第一格进度，渡劫补满', () => {
   const run = new Trial('sword'), p = run.player;
-  assert.deepEqual(waves.map((_, i) => divineLimit(i)), [0, 0, 1, 1, 2]);
+  assert.deepEqual(waves.map((_, i) => divineLimit(i)), [0, 0, 1, 1, 2, 2, 3]);
   run.beginWave(4);
   const tick = n => { for (let i = 0; i < n; i++) run.act(dt, {}); };
   run.act(dt, { divine: true });
@@ -463,7 +574,7 @@ test('无输入会战败，结算停止推进；重开不继承局内数据', ()
 
 // 仅测试使用：每 100ms 看预警、选走位和招式；只操作按键与选牌，不改战场数据。
 for (const kind of Object.keys(arts)) {
-  test(`${arts[kind].name} 连渡四劫，金丹起逐境使用神通，斩终局妖君`, t => {
+  test(`${arts[kind].name} 七境通关，金丹起逐境使用神通，击败镇天帝君`, t => {
     const stages = [], trials = [], lengths = [], heals = [];
     let start;
     const invoked = new Set();
@@ -474,9 +585,9 @@ for (const kind of Object.keys(arts)) {
       if (event === 'ascend') lengths.push((run.time - start).toFixed(1));
       if (event === 'invoke') invoked.add(data.stage);
     } });
-    const build = ['split', 'pierce', 'power', 'haste', 'crit', 'body', 'magnet', 'blast', 'chain'];
+    const build = ['split', 'glyph', 'charge', 'power', 'haste', 'crit', 'body', 'magnet', 'wheel', 'ward', 'peal', 'blast', 'chain'];
     let input, lead = 0;
-    for (let i = 0; i < 60 * 600; i++) {
+    for (let i = 0; i < 60 * 780; i++) {
       if (run.state === 'choose') {
         const book = build.find(k => run.choices.includes(k));
         run.choose(book ? run.choices.indexOf(book) : 0);
@@ -501,11 +612,11 @@ for (const kind of Object.keys(arts)) {
     }
     t.diagnostic(`${run.state} · ${run.time.toFixed(1)} 秒 · Lv.${run.level} · 击败 ${run.kills} · 各场守关 ${lengths.join('/')} 秒`);
     if (run.state !== 'won') t.diagnostic(`${run.realm} · 气血 ${run.player.hp}/${run.player.maxHp} · 守关者 ${run.boss?.hp} · ${run.guardPhase}`);
-    assert.deepEqual(trials, [0, 1, 2, 3, 4]);
-    assert.deepEqual(stages, [1, 2, 3, 4]);
+    assert.deepEqual(trials, [0, 1, 2, 3, 4, 5, 6]);
+    assert.deepEqual(stages, [1, 2, 3, 4, 5, 6]);
     assert.deepEqual(heals, waves.map(w => w.hp * .3));
     assert.ok(run.time > waves.reduce((sum, wave) => sum + wave.seconds, 0));
-    assert.deepEqual([...invoked], [2, 3, 4]);
+    assert.deepEqual([...invoked], [2, 3, 4, 5, 6]);
     assert.equal(run.state, 'won');
     assert.ok(run.boss.rage && run.boss.hp <= 0);
   });

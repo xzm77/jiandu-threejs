@@ -35,19 +35,30 @@ test('默认手动；只开战斗会瞄准最近的可攻击目标，不抢走�
   assert.equal(assist.input(run, idle), idle);
 });
 
-test('现身、护盾、反伤预警与反伤全程收招，结束后重新锁定首领、使用绝技和神通', () => {
+test('首领房仍按距离切换目标，现身和护盾时打小怪，反伤预警到结束全程收招', () => {
   const run = field(), assist = new SoloAssist({ attack: true });
   run.beginWave(4);
   run.beginTrial();
-  run.spawn('imp', { x: 1, z: 0 });
-  for (const phase of ['spawn', 'shield', 'reflectWarn', 'reflect']) {
+  const imp = run.spawn('imp', { x: 1, z: 0 });
+  for (const phase of ['spawn', 'shield']) {
+    run.boss[phase] = 1;
+    assert.deepEqual(assist.input(run, idle), { ...idle, aimX: 1, aimZ: 0, fire: true, cast: true });
+    run.boss[phase] = 0;
+  }
+  assert.equal(assist.input(run, idle).aimX, 1);
+  imp.x = 10;
+  assert.equal(assist.input(run, idle).aimZ, -8);
+  imp.x = 1;
+  for (const phase of ['reflectWarn', 'reflect']) {
     run.boss[phase] = 1;
     assert.deepEqual(assist.input(run, idle), idle);
     const force = { ...idle, fire: true };
     assert.deepEqual(assist.input(run, force), force);
     run.boss[phase] = 0;
-    assert.deepEqual(assist.input(run, idle), { ...idle, aimX: 0, aimZ: -8, fire: true, cast: true, divine: true });
+    assert.equal(assist.input(run, idle).aimX, 1);
   }
+  imp.hp = 0;
+  assert.deepEqual(assist.input(run, idle), { ...idle, aimX: 0, aimZ: -8, fire: true, cast: true, divine: true });
   run.step(dt, assist.input(run, idle));
   assert.equal(run.player.divineSpent, 1);
   assert.equal(assist.input(run, idle).divine, false);

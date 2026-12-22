@@ -7,13 +7,15 @@ globalThis.YunView = (() => {
   const X = x => CX + x * SX;
   const Y = (z, h = 0) => CY + z * SZ - h * SY;
   const height = { imp: 1.15, wisp: 1.5, brute: 1.64, boss: 3.75 };
-  const nameHeight = [94, 110, 174, 174, 182];
+  const nameHeight = [94, 110, 174, 174, 182, 209, 227];
   const guards = [
     { body: 'brute', scale: 1.34, color: '#ffac61', count: 4, mark: [-13,-9, -7,1, 0,-14, 7,1, 13,-9] },
     { body: 'wisp', scale: 1.82, color: '#a0ffaf', dye: 0x4def82, count: 5, mark: [0,4, -7,-6, 0,-16, 7,-6, 0,4] },
     { body: 'boss', scale: .86, color: '#d1a2ff', dye: 0xa960ff, count: 6, mark: [-5,5, 4,-6, -4,-6, 5,-17] },
     { body: 'boss', scale: .92, color: '#70eaff', dye: 0x139bfa, count: 8, mark: [-11,1, -6,-6, 4,-6, 6,-12, 0,-15, -4,-12] },
-    { body: 'boss', scale: 1, color: '#ff7648', count: 10, mark: [-11,-8, -6,1, 0,-19, 6,1, 11,-8] }
+    { body: 'boss', scale: 1, color: '#ff7648', count: 10, mark: [-11,-8, -6,1, 0,-19, 6,1, 11,-8] },
+    { body: 'boss', scale: 1.06, color: '#c3cfff', dye: 0x6756fc, count: 9, mark: [-14,-7, -5,0, 1,-12, -3,-12, 5,-21, 11,-8, 4,1] },
+    { body: 'boss', scale: 1.13, color: '#ffe5a0', dye: 0xffb332, count: 12, mark: [-10,2, -10,-11, 0,-21, 10,-11, 10,2, 0,-9, -10,2] }
   ];
   const duration = { hit: .51, kill: .38, arc: .19, bolt: .22, blast: .36, cast: .4,
     dash: .25, seal: .74, strike: .38, storm: .38, burn: .43, hurt: .54, heal: .8, rage: 1.35 };
@@ -255,9 +257,38 @@ globalThis.YunView = (() => {
     return wheel;
   }
 
+  // 九曜沿肩后雷轮游走；登临天门后雷轮升为金轮，脚下另开一层莲台。
+  function firmament(c, stage, t) {
+    const risen = stage >= 6, tone = risen ? gold : wind, r = risen ? 113 : 99;
+    if (risen) {
+      c.save();
+      c.scale(1, SZ / SX);
+      c.rotate(-t * .3);
+      ring(c, 0, 0, 99, 99, '#ffbe2e21', gold, 2);
+      c.lineWidth = 2;
+      lotus(c, 95, 16, '#ffd77152', '#fff6c5');
+      c.restore();
+    }
+    c.save();
+    c.translate(0, -83);
+    c.rotate(t * .35);
+    ring(c, 0, 0, r, r, null, tone + 'af', 2);
+    for (let i = 0; i < 9; i++) {
+      c.rotate(TAU / 9);
+      ring(c, 0, 0, r - 7, r - 7, null, '#fff6c9', 2.5, -1.82, .49);
+      if (!risen) lightning(c, -33, -r + 6, 0, -r - 3, '#769aff', t * 7 + i);
+      else path(c, [-9,-r+5, 0,-r-20, 9,-r+5, 0,-r+1], '#ffe399cd');
+      gem(c, 0, -r, 8, 13, '#293857');
+      gem(c, 0, -r, 5, 10, tone);
+      gem(c, 0, -r, 2, 6, '#fffff0');
+    }
+    c.restore();
+  }
+
   function spirit(c, h, stage, t, rise) {
     const color = h.art.color, beat = Math.sin(t * 3.4);
-    if (stage === 4) c.drawImage(lotusWheel(), -96, -182, 192, 192);
+    if (stage >= 5) firmament(c, stage, t);
+    if (stage >= 4) c.drawImage(lotusWheel(), -96, -182, 192, 192);
     glow(c, 0, -44, color, 66 + beat * 4, 89);
     for (const side of [-1, 1]) {
       c.save();
@@ -269,15 +300,23 @@ globalThis.YunView = (() => {
         c.scale(open, 1);
         c.rotate(.28 * (1 - open) - .07 - beat * .07);
         c.globalAlpha *= .8;
-        if (stage === 4) {
+        if (stage >= 6) {
+          c.save();
+          c.rotate(.49);
+          c.scale(1.42, .9);
+          c.drawImage(plumage('#fff5cd'), -4, -76, 120, 120);
+          c.restore();
+        }
+        if (stage >= 4) {
           c.save();
           c.rotate(-.55);
           c.scale(1.46, 1.22);
           c.drawImage(plumage(gold), -4, -76, 120, 120);
           c.restore();
         }
-        c.scale((stage === 4 ? 1.72 : 1.54) + beat * .09, 1.18 + beat * .06);
+        c.scale((stage >= 4 ? 1.72 : 1.54) + beat * .09, 1.18 + beat * .06);
         c.drawImage(plumage(color), -4, -76, 120, 120);
+        if (stage === 5) lightning(c, 15, -16, 98, -53, wind, t * 7 + side);
         c.restore();
       }
       const w = 37 + beat * 3;
@@ -573,13 +612,13 @@ globalThis.YunView = (() => {
     const color = YunTrial.arts.sword.color;
     c.save();
     if (index) {
-      c.rotate(index === 1 ? -.36 : .36);
-      const size = stage === 4 ? .83 : .7;
+      c.rotate(index === 4 ? 0 : index % 2 ? -.36 : .36);
+      const size = index === 4 ? 1.14 : stage >= 4 ? .83 : .7;
       c.scale(size, size);
     }
     c.translate(0, -375 * lift ** 3 - 135 * (1 - (1 - lift) ** 4));
     glow(c, 0, -143, color, 85, 216);
-    if (stage === 4) c.drawImage(lotusWheel(), -96, -303, 192, 192);
+    if (stage >= 4) c.drawImage(lotusWheel(), -96, -303, 192, 192);
     ring(c, 0, -207, 57, 57, null, '#ffeda8bd', 2);
     path(c, [0,-291, 0,-205], '#0c454d', 15);
     for (let i = 0; i < 6; i++) path(c, [-7,-280+i*11, 7,-275+i*11], gold, 3);
@@ -588,7 +627,7 @@ globalThis.YunView = (() => {
     for (const side of [-1, 1]) {
       c.save();
       c.scale(side, 1);
-      if (stage >= 3) c.drawImage(plumage(stage === 4 ? gold : color), 31, -278, 120, 120);
+      if (stage >= 3) c.drawImage(plumage(stage >= 4 ? gold : color), 31, -278, 120, 120);
       path(c, [0,0, 17,-45, 24,-176, 16,-207, 0,-207], side > 0 ? '#1cb6ad' : '#b6fff0');
       path(c, [0,0, 17,-45, 24,-176, 16,-207], '#fffddf', 3);
       path(c, [0,-43, 10,-166, 0,-191], '#09626a');
@@ -608,7 +647,7 @@ globalThis.YunView = (() => {
   }
 
   function eightSeals(c, f, lift, pulse, u) {
-    const rx = f.radius * SX * .78, ry = f.radius * SZ * .78, red = f.stage === 4;
+    const rx = f.radius * SX * .78, ry = f.radius * SZ * .78, red = f.stage >= 4;
     const icon = relic('fire', YunTrial.arts.fire.color);
     ring(c, 0, 0, rx, ry, null, '#ffbd52be', 2);
     c.save();
@@ -650,15 +689,15 @@ globalThis.YunView = (() => {
   }
 
   function thunderEye(c, f, phase, charge) {
-    const y = -105, n = f.stage === 4 ? 8 : 6;
+    const y = -105, n = f.stage >= 4 ? 8 : 6;
     glow(c, 0, y, '#9b52ff', 84, 66);
-    if (f.stage === 4) c.drawImage(lotusWheel(), -52, y - 52, 104, 104);
+    if (f.stage >= 4) c.drawImage(lotusWheel(), -52, y - 52, 104, 104);
     ring(c, 0, y, 23, 23, '#6c36b37d', thunder, 2);
     if (!charge) lightning(c, 0, y - 262, 0, y, '#9958ff', phase);
     const turn = reduced.matches ? 0 : f.index % 2 * Math.PI / n;
     for (let i = 0; i < n; i++) {
       const a = TAU * i / n + turn, x = f.radius * SX * Math.cos(a), z = f.radius * SZ * Math.sin(a);
-      gem(c, x, z, 5, 10, f.stage === 4 ? gold : thunder);
+      gem(c, x, z, 5, 10, f.stage >= 4 ? gold : thunder);
       if (i % 2 === 0) lightning(c, x, z, 0, y, '#a972ff', phase + i);
       else lightning(c, x, z, -x * .82, z, thunder, phase - i);
     }
@@ -676,6 +715,10 @@ globalThis.YunView = (() => {
     c.globalAlpha = (f.remote ? .57 : .92) * (charge ? .2 + .8 * u : Math.min(1, (1 - u) * 3));
     const reach = f.kind === 'sword' && !charge && !f.index ? YunTrial.RADIUS : f.radius;
     const wave = reach * (still ? 1 : charge ? 1 + lift * .24 : Math.min(1, Math.sqrt(u * 1.55)));
+    if (f.last && f.stage >= 5) {
+      const surge = YunTrial.RADIUS * (still ? 1 : Math.sqrt(u));
+      ring(c, CX - X(f.x), CY - Y(f.z), surge * SX, surge * SZ, null, gold, 3 + 5 * pulse);
+    }
     ring(c, 0, 0, wave * SX, wave * SZ, null, color, 2 + 6 * pulse);
     ring(c, 0, 0, wave * SX * .96, wave * SZ * .96, null, '#fff4b2', 1.8);
     if (f.kind === 'sword') {
@@ -804,7 +847,20 @@ globalThis.YunView = (() => {
         ring(c, x, y, 6, 6, '#fffcff', color);
       }
     }
-    for (const o of game.orbit) blade(c, X(o.x), Y(o.z,.73), o.dir, game.ranks.frost ? '#8bd7ff' : gold, 1.05);
+    for (const o of game.orbit) {
+      const facing = Math.atan2(Math.sin(o.dir) * SZ, Math.cos(o.dir) * SX);
+      blade(c, X(o.x), Y(o.z,.73), facing, game.ranks.frost ? '#8bd7ff' : gold, 1.25);
+    }
+    if (game.player.ward > 0) {
+      const p = game.player, x = X(p.x), y = Y(p.z, .94);
+      ring(c, x, y, 53, 61, '#ffda582b', '#fff6cf', 2);
+      ring(c, x, y, 58, 66, null, gold, 4, -Math.PI / 2, TAU * p.ward / (1 + game.ranks.ward * .5));
+      for (let i = 0; i < 4; i++) {
+        const a = i * TAU / 4 + (reduced.matches ? 0 : time * 1.9);
+        c.drawImage(relic('fire', color), x + Math.cos(a) * 55 - 17, y + Math.sin(a) * 55 - 24, 34, 48);
+      }
+      label(c, '金身', x, y + 86, '#fff2ab', 22);
+    }
   }
 
   function enemyShots(c, game) {
@@ -852,7 +908,7 @@ globalThis.YunView = (() => {
           path(c, [x+dx*u,y-20+dy*u, x+dx*(u+.14),y-20+dy*(u+.14)], i%2 ? '#ffae55' : '#fff2b5', 3);
         }
       } else {
-        const tone = a === 'seal' ? gold : a === 'blast' || a === 'burn' ? '#ff9634' : color;
+        const tone = a === 'seal' ? gold : a === 'storm' ? thunder : a === 'blast' || a === 'burn' ? '#ff9634' : color;
         const r = (f.radius || 4) * Math.sqrt(u) * (a === 'seal' ? 4 : 1);
         circle(c, f, r, tone + '39', tone, 5 - u * 4);
         circle(c, f, r * .88, null, '#fff4c0', 1.5);
@@ -918,10 +974,11 @@ globalThis.YunView = (() => {
       this.gl.setSize(width, height, false);
     }
 
-    aimAt(clientX, clientY, p) {
+    aimAt(clientX, clientY, p, rotated) {
       const box = this.el.getBoundingClientRect();
-      return { aimX: ((clientX - box.left) * W / box.width - CX) / SX - p.x,
-        aimZ: ((clientY - box.top) * H / box.height - CY + SY * AIM) / SZ - p.z };
+      const x = (clientX - box.left) / box.width, y = (clientY - box.top) / box.height;
+      return { aimX: ((rotated ? y : x) * W - CX) / SX - p.x,
+        aimZ: ((rotated ? 1 - x : y) * H - CY + SY * AIM) / SZ - p.z };
     }
 
     reset() {
@@ -939,7 +996,7 @@ globalThis.YunView = (() => {
         this.fx.push({ ...data, type, life: duration[type], start: game.time, offset: Math.random() * 28 - 14 });
       }
       if (remote || reduced.matches) return;
-      const finish = type === 'smite' && data.stage === 4 && data.last;
+      const finish = type === 'smite' && data.stage >= 4 && data.last;
       const impact = finish || (type === 'smite' && data.kind === 'sword');
       if (impact || type === 'hurt' || type === 'cast' || type === 'seal') {
         this.shake = Math.max(this.shake, game.time + (finish ? .45 : impact ? .36 : .23));
@@ -999,7 +1056,7 @@ globalThis.YunView = (() => {
         }
         c.globalAlpha = 1;
       }
-      if (!ready && !game.rise && p.hp && p.invul > 0) ring(c, X(p.x), Y(p.z, .9), 43, 49, game.art.color + '29', '#ffedbbaa');
+      if (!ready && !game.rise && p.hp && p.invul > 0 && !p.ward) ring(c, X(p.x), Y(p.z, .9), 43, 49, game.art.color + '29', '#ffedbbaa');
       for (const h of game.heroes) if (!h.gone && h.player.hp) projectiles(c, h, t);
       this.fx = this.fx.filter(f => t - f.start < f.life);
       bursts(c, this.fx, t, game);

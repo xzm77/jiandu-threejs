@@ -195,7 +195,7 @@ globalThis.YunLan = function ({ show, close, home, icon, primary, action, closeB
   function result() {
     const won = arena.state === 'won';
     const rows = arena.heroes.map(h => `<tr><th scope="row">${text(h.name)}${h.gone ? '（离）' : ''}</th><td>${h.kills}</td><td>${h.damage}</td><td>${h.saves}</td></tr>`).join('');
-    show('lanResult', `${head(`${arena.heroes.length} 人试炼 · 房间 ${room.code}`, won ? '同道渡劫' : '道途未尽')}
+    show('lanResult', `${head(`${arena.heroes.length} 人试炼 · 房间 ${room.code}`, won ? '同道飞升' : '道途未尽')}
       <p class="copy">历时 ${duration(Math.round(arena.time * 1000))}　合斩 ${arena.kills} 妖　${arena.scoreId ? '已记入天榜' : '本局未能保存'}</p>
       <table class="ladder"><thead><tr><th>同道</th><th>斩妖</th><th>伤害</th><th>救援</th></tr></thead><tbody>${rows}</tbody></table>
       ${primary('replayRoom', '返回房间')}<div class="sheet-links">${action('showBoard', '仙道天榜')}${action('quitRoom', '退出房间')}</div>`, '.primary');

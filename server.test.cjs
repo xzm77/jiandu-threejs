@@ -162,7 +162,7 @@ test('主机逐帧合并并消费神通，金丹前不施放，渡劫末尾的�
   assert.equal(early.heroes[0].divine, null);
   assert.equal(early.heroes[0].player.divineCd, 0);
 
-  // 单独覆盖渡劫最后几帧的网络边界；完整的五关路线见 team.test.cjs。
+  // 单独覆盖渡劫最后几帧的网络边界；完整的七关路线见 team.test.cjs。
   team.beginWave(1);
   team.ascend();
   await advance(Math.round(RISE * 60) - 3);
@@ -207,6 +207,7 @@ test('双人同级悟道分别选牌，过期输入无效，等待时战斗计�
   await advance(120);
   const turn = await b.next('frame', f => f.state === 'choose');
   assert.ok(turn.heroes.every(h => h.choices.length === 3));
+  assert.deepEqual(turn.heroes.map(h => h.choices[0]), ['charge', 'ward']);
   a.send({ type: 'reroll', level: turn.level });
   b.send({ type: 'pick', index: 2, level: turn.level - 1 });
   await wait(10);

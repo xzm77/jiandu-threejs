@@ -1,10 +1,11 @@
 (() => {
   'use strict';
-  const { Trial, SoloAssist, arts, books, bonds, waves, divineLimit, RISE, DIVINE_CD } = YunTrial;
+  const { Trial, SoloAssist, arts, books, bondsFor, waves, divineLimit, RISE, DIVINE_CD } = YunTrial;
   const $ = id => document.getElementById(id);
   const modal = $('modal'), panel = $('panel'), music = $('music');
   const touch = matchMedia('(pointer: coarse)').matches;
-  const icons = { pierce: 'sword', blast: 'fire', chain: 'thunder' };
+  const rotated = matchMedia('(pointer: coarse) and (orientation: portrait)');
+  const icons = { pierce: 'sword', blast: 'fire', chain: 'thunder', rain: 'swordArt', glyph: 'fireArt', charge: 'thunderArt' };
   const icon = name => `<svg class="icon" aria-hidden="true"><use href="#i-${icons[name] || name}"/></svg>`;
   const clock = n => [Math.floor(n / 60), Math.floor(n % 60)].map(x => String(x).padStart(2, '0')).join(':');
   const rank = n => '零一二三四五'[n] + '重';
@@ -12,7 +13,8 @@
   const chapter = () => game.boss ? waves[game.stage].guard : waves[game.stage].name;
   const form = () => game.art.forms[game.stage - 2];
   function reward() {
-    const bonus = ['炼气入道', '气血上限 +40', '伤害 +25%', '移速 +20%', '神通可蓄两次'][game.stage];
+    const bonus = ['炼气入道', '气血上限 +40', '伤害 +25%', '移速 +20%', '神通可蓄两次',
+      '雷罡护体 · 闪避免伤 0.65 秒', '六翼金莲 · 神通可蓄三次'][game.stage];
     return form() ? `${bonus} · ${form().name}` : bonus;
   }
   const realmGuide = () => form() ? `${reward()}　${form().guide}` : reward();
@@ -29,6 +31,22 @@
   let audio, lastHit = 0, lastPick = 0, lastStrike = 0;
   const keys = new Set(), sticks = new Map();
   let cursor, mouseDown, tap, dash, cast, divine;
+  let autoFull = false, locked = false;
+
+  // 全屏和方向锁都需要手势。浏览器拒绝锁屏时，战场和弹窗由样式一起横置。
+  async function landscape() {
+    if (!touch) return;
+    try {
+      if (!document.fullscreenElement && document.fullscreenEnabled) {
+        await document.documentElement.requestFullscreen({ navigationUI: 'hide' });
+        autoFull = true;
+      }
+      if (window.screen.orientation?.lock && !locked) {
+        await window.screen.orientation.lock('landscape');
+        locked = true;
+      }
+    } catch { /* 保持网页横屏。 */ }
+  }
 
   function audioStart() {
     if (records.muted || !game) return;
@@ -77,7 +95,7 @@
     selected = kind;
     for (const b of $('paths').children) b.setAttribute('aria-pressed', b.dataset.kind === kind);
     const art = arts[kind];
-    $('intro').innerHTML = `${art.shot}<span>｜</span>绝技 · ${art.spell}<span>｜</span>金丹 · <strong>${art.forms[0].name}</strong>`;
+    $('intro').innerHTML = `${art.shot}<span>｜</span>本命 · <strong>${books[art.pages[0]].name}</strong><span>｜</span>绝技 · ${art.spell}`;
   }
 
   function refreshMenu() {
@@ -163,7 +181,7 @@
       case 'stage':
         if (!ready) {
           if (data.stage === 1) message('踏入金阵 · 聚气回血', 2.5);
-          else message(`${['神通初成', '神通变招', '可蓄两次'][data.stage - 2]} · ${touch ? '点按' : '按 F 施放'}${form().name}`, 2.5);
+          else message(`${['神通初成', '神通变招', '可蓄两次', '末击清弹', '可蓄三次'][data.stage - 2]} · ${touch ? '点按' : '按 F 施放'}${form().name}`, 2.5);
         }
         break;
       case 'rage': message('守关者回天 +30% · 狂暴连射', 2.2); note(147, 43, .8, .13, 'triangle'); break;
@@ -200,20 +218,21 @@
 
   function guide() {
     const art = arts[selected];
-    const links = bonds.map(b => `${books[b.a].name} ＋ ${books[b.b].name}：${b.text}`).join('<br>');
+    const links = bondsFor(selected).map(b => `${books[b.a].name} ＋ ${books[b.b].name}：${b.text}`).join('<br>');
     show('guide', `${closeButton}<p class="rule">剑渡云关</p><h2 id="panelTitle">修行指南</h2>
       <div class="instructions">
-        <p><strong>手动御敌</strong><span>${touch ? '左半屏拖动走位，右半屏按住拖动指定攻击方向。点按闪避或绝技。' :
+        <p><strong>手动御敌</strong><span>${touch ? '开战后横握手机。左半屏拖动走位，右半屏按住连发、拖动转向，点按右下方招式。' :
           'WASD 走位，按住鼠标左键瞄准连发，或用方向键攻击。空格闪避，E 或右键施放绝技，Esc 暂停。'}</span></p>
-        <p><strong>单人辅助</strong><span>战场上可分别开启自动战斗${touch ? '' : '（G）'}和自动躲避${touch ? '' : '（H）'}。前者瞄准、出招，反伤预警时停手；后者避开弹幕、冲锋与劫雷。两项都开还会拾取灵珠、踩金阵。手动操作优先，悟道仍由你选。联机房间内不可用。</span></p>
+        <p><strong>单人辅助</strong><span>自动战斗${touch ? '' : '（G）'}瞄准最近的可攻击目标，反伤预警时收招。自动躲避${touch ? '' : '（H）'}避开弹幕、冲锋与劫雷。两项都开还会拾灵珠、踩金阵。手动优先，悟道由你选，联机不可用。</span></p>
         <p><strong>${art.spell}</strong><span>${art.guide}施放时清除身边妖弹。</span></p>
-        <p><strong>灵珠悟道</strong><span>靠近灵珠，升级后任选一本功法。筑基后站进金阵聚气，可以回血并清除妖弹。</span></p>
+        <p><strong>灵珠悟道</strong><span>靠近灵珠，升级后任选一本功法。首次必见「${books[art.pages[0]].name}」。筑基后站进金阵聚气，可以回血并清除妖弹。</span></p>
+        ${art.pages.map(k => `<p><strong>${books[k].name}</strong><span>${books[k].text}</span></p>`).join('')}
+        <p><strong>功法合鸣</strong><span>${links}</span></p>
         <p><strong>雷劫破境</strong><span>红圈追身，走开即可；橙色「封」雷落地后仍会伤人，等电痕消散再过。穿雷墙缺口，将妖怪引出「疾」「护」雷圈，防止它们加速或免伤。</span></p>
         <p><strong>守关斗法</strong><span>守关者首次半血时回复三成气血，无敌 4 秒并狂暴。扇射、环射连发 2–3 轮。金色「无敌」时专心躲避，橙色「收招」出现就松开攻击，等红色「反伤」的 5 秒倒计时结束再出手。</span></p>
-        <p><strong>五境修行</strong><span>筑基气血上限 +40，金丹伤害 +25%，元婴移速 +20%。每次渡劫回满气血并刷新招式。化神后击败吞云妖君才算通关。</span></p>
-        <p><strong>职业神通</strong><span>金丹起${touch ? '点按金色按钮' : '按 F'}施放，每 ${DIVINE_CD} 秒补一次。化神可存两次，等上一式结束就能再放。</span></p>
+        <p><strong>七境修行</strong><span>筑基气血上限 +40，金丹伤害 +25%，元婴移速 +20%。每境过关回满气血、刷新招式。化神后进入渡劫，闪避免伤延至 0.65 秒，注意环雷的两处缺口。飞升后击败${waves.at(-1).guard}才算通关。</span></p>
+        <p><strong>职业神通</strong><span>金丹起${touch ? '点按金色按钮' : '按 F'}施放，每 ${DIVINE_CD} 秒补一次。化神可存两次，飞升可存三次，等上一式结束即可再放。渡劫起末击清除全场妖弹。</span></p>
         ${art.forms.map((f, i) => `<p><strong>${f.name}</strong><span>${waves[i + 2].realm} · ${f.guide}</span></p>`).join('')}
-        <p><strong>功法合鸣</strong><span>${links}</span></p>
         <p><strong>同道历练</strong><span>共享修为，限时 10 秒各选功法。1.5 秒内相继施展绝技可合击，靠近倒地队友 1.5 秒可救援。联机时 Esc 不暂停。</span></p>
         ${records.wins ? '<p><strong>天劫模式</strong><span>敌人更多，气血提高 50%，伤害提高 35%。</span></p>' : ''}
       </div>${primary('back', '了然于心')}`, '.primary');
@@ -221,15 +240,17 @@
 
   function bookCard(k, i) {
     const book = books[k], n = game.ranks[k], linked = game.linkFor(k);
-    const pair = bonds.find(b => b.a === k || b.b === k);
+    const pair = bondsFor(game.kind).find(b => b.a === k || b.b === k);
+    const school = game.art.pages.includes(k);
+    const tag = k === game.art.pages[0] ? '本命' : school ? game.art.name : '通用';
     let synergy = '';
     if (linked) synergy = `<span class="synergy lit"><b>合鸣 · ${linked.name}</b>${linked.text}</span>`;
     else if (pair && !game.links.includes(pair)) {
       const other = books[k === pair.a ? pair.b : pair.a].name;
       synergy = `<span class="synergy">与「${other}」合鸣</span>`;
     }
-    return `<button class="book" data-act="pick" data-index="${i}">
-      <span class="meta"><kbd>${i + 1}</kbd>${n ? rank(n) + ' → ' + rank(n + 1) : '新得 · 一重'}</span>
+    return `<button class="book${school ? ' school' : ''}" data-act="pick" data-index="${i}">
+      <span class="meta"><span>${touch ? '' : `<kbd>${i + 1}</kbd> `}${tag}</span>${n ? rank(n) + ' → ' + rank(n + 1) : '新得 · 一重'}</span>
       <span class="coin">${icon(k)}</span><strong>${book.name}</strong><span class="desc">${book.text}</span>${synergy}
     </button>`;
   }
@@ -241,7 +262,7 @@
         <h2 id="panelTitle">静候同道</h2>${learned()}<p class="copy" id="waitTimer"></p>`);
       return;
     }
-    show('choose', `<p class="rule">${realm()} · 第 ${game.level} 级</p>
+    show('choose', `<p class="rule">${game.art.name} · ${realm()} · 第 ${game.level} 级</p>
       <h2 id="panelTitle">择一功法</h2>
       ${game.online ? '<p id="pickTimer"></p>' : ''}
       <div class="books">${game.choices.map(bookCard).join('')}</div>
@@ -284,14 +305,17 @@
     save();
     chime(won ? [392, 523, 659, 784, 1046] : [392, 330, 262, 196]);
     show('result', `<p class="rule">${hard ? '天劫' : '云关'} · ${game.art.name}</p>
-      <h2 id="panelTitle">${won ? '渡劫成功' : '道途未尽'}</h2>
-      <p class="copy">${won ? '吞云妖君已伏，云关重见天光。' : `止步于「${chapter()}」 · ${game.boss ? '守关者尚余 ' + Math.ceil(game.boss.hp / game.boss.maxHp * 100) + '% 气血' : '闪避时可穿过妖群和弹幕'}`}</p>
+      <h2 id="panelTitle">${won ? '飞升圆满' : '道途未尽'}</h2>
+      <p class="copy">${won ? `${chapter()}已伏，白玉天门洞开。` : `止步于「${chapter()}」 · ${game.boss ? '守关者尚余 ' + Math.ceil(game.boss.hp / game.boss.maxHp * 100) + '% 气血' : '闪避时可穿过妖群和弹幕'}`}</p>
       ${metrics()}${learned()}<p class="copy">${unlock ? '已解锁天劫模式，可在山门开启。' : best ? '刷新了最高斩妖纪录' : '最高斩妖 ' + records.kills + ' · 通关 ' + records.wins + ' 次'}</p>
       ${primary('retry', '再入云关')}<div class="sheet-links">${action('home', '返回山门')}</div>`, '.primary');
   }
 
   function home() {
     cancelAnimationFrame(frame);
+    if (locked) window.screen.orientation.unlock();
+    if (autoFull && document.fullscreenElement) document.exitFullscreen().catch(() => {});
+    locked = autoFull = false;
     game = assist = null;
     assistHud();
     close();
@@ -307,8 +331,10 @@
     // 试演用独立的本地战场与固定功法，招式、守关者和破境仍走实战逻辑。
     game.practice = practice;
     const { stage, duel } = practice;
-    const pages = ['power', 'haste', 'pierce', 'magnet', 'split', 'power', 'crit', 'blast',
-      'haste', 'chain', 'power', 'frost', 'split', 'crit', 'echo', 'haste', 'power', 'pierce', 'crit'];
+    const [core, technique, mastery, element] = game.art.pages;
+    const pages = [core, 'power', technique, 'haste', 'magnet', 'crit', 'body', 'power',
+      'echo', 'frost', mastery, core, technique, 'haste', 'crit', element,
+      'power', 'stride', 'body', 'haste', mastery, core, 'power', 'crit', 'haste', 'power', 'echo'];
     for (const k of pages.slice(0, stage * 4 + (duel ? 3 : 0))) {
       game.ranks[k]++;
       game.level++;
@@ -320,11 +346,12 @@
     } else {
       game.beginWave(stage - 1);
       game.ascend();
-      game.opening(5 + stage);
+      game.opening(7 + stage);
     }
   }
 
   function start(run, practice) {
+    if (!run && !game) landscape();
     close();
     $('home').hidden = $('full').hidden = true;
     $('battle').hidden = $('pause').hidden = false;
@@ -343,7 +370,7 @@
       $('practiceTools').hidden = !practice;
       if (practice) { audioStart(); rehearse(practice); }
       $('ready').textContent = !ready ? '' : practice ? `${realm()} · ${reward()}　${form() ? (touch ? '点按神通试招' : '按 F 试招') : '移动或出手开战'}` :
-        touch ? '左侧移动，右侧拖动攻击 · 操作或开启辅助即开战' : 'WASD 移动，按住左键攻击 · 操作或开启辅助即开战';
+        touch ? '左侧移动 · 右侧长按连发，拖动转向' : 'WASD 移动，按住左键攻击 · 操作或开启辅助即开战';
       $('teammates').replaceChildren();
       $('teammates').hidden = !run || run.heroes.length < 2;
       if (run) {
@@ -415,6 +442,7 @@
     const button = e.target.closest('button');
     if (!button) return;
     switch (button.dataset.act) {
+      case 'ready': case 'startRoom': landscape(); break;
       case 'back': back(); break;
       case 'home': home(); break;
       case 'retry': start(null, game.practice); break;
@@ -454,7 +482,7 @@
     button.disabled = !stock || !!active;
     if (stock && active) {
       const gap = game.art.pulse;
-      cooling('divine', active.tick + (active.left - 1) * gap, .5 + (skill.hits - 1) * gap);
+      cooling('divine', active.tick + (active.left - 1) * gap, .5 + (active.index + active.left - 1) * gap);
     } else cooling('divine', stock ? 0 : p.divineCd, DIVINE_CD);
   }
 
@@ -469,7 +497,7 @@
       return lit === 2 ? '两仪阵已成' : `踏入金阵回血 ${lit}/2`;
     }
     return ['拾取灵珠 · 妖潮后渡劫', '', '引妖离阵 · 避开红圈', '看准缺口 · 穿过雷墙',
-      touch ? '神通可蓄两次 · 迎战妖君' : 'F 神通可蓄两次 · 迎战妖君'][stage];
+      '神通可蓄两次 · 迎战妖君', '环雷留双隙 · 闪避穿行', '神通可蓄三次 · 叩开天门'][stage];
   }
 
   const guardTips = { spawn: '首领现身 · 无敌', shield: '首领无敌 · 躲避', reflectWarn: '反伤将至 · 收招', reflect: '反伤生效 · 停手' };
@@ -507,7 +535,8 @@
     $('xpFill').style.transform = `scaleX(${Math.min(1, game.xp / game.need)})`;
     $('waveFill').style.transform = `scaleX(${fraction})`;
     $('wave').classList.toggle('boss', !!boss);
-    write('waveName', (boss ? stage === 4 ? '终劫 · ' : '渡劫 · ' : '') + chapter());
+    const final = stage === waves.length - 1;
+    write('waveName', (boss ? final ? '终劫 · ' : '渡劫 · ' : '') + chapter());
     write('time', boss ? Math.ceil(fraction * 100) + '%' : clock(Math.ceil(waveLeft)));
     guardHud();
     write('elapsed', clock(time));
@@ -517,12 +546,13 @@
     $('ascension').hidden = !rise;
     if (rise) {
       $('ascension').style.animationDelay = `${rise / RISE - 1}s`;
-      write('reward', boss ? '吞云妖君已伏 · 云关重见天光' : `${game.realm} · ${reward()}`);
+      write('riseTitle', boss ? '飞升圆满' : '渡劫成功');
+      write('reward', boss ? `${chapter()}已伏 · 白玉天门洞开` : `${game.realm} · ${reward()}`);
     }
     if (game.practice && $('practiceStages').dataset.stage !== String(stage)) {
       $('practiceStages').dataset.stage = stage;
       for (const button of $('practiceStages').children) button.setAttribute('aria-pressed', Number(button.value) === stage);
-      write('practiceBoss', (stage === 4 ? '决战' : '渡劫') + ' · ' + waves[stage].guard);
+      write('practiceBoss', (final ? '决战' : '渡劫') + ' · ' + waves[stage].guard);
     }
     $('hurt').style.opacity = Math.max(p.hit * .56, p.hp < 26 ? .23 : 0);
     cooling('dash', p.dashCd, game.dashTime);
@@ -534,14 +564,15 @@
     const held = code => +keys.has(code);
     let mx = held('KeyD') - held('KeyA'), mz = held('KeyS') - held('KeyW');
     let ax = held('ArrowRight') - held('ArrowLeft'), az = held('ArrowDown') - held('ArrowUp');
+    let firing = mouseDown || tap;
     for (const stick of sticks.values()) {
       if (stick.left) { mx = stick.x; mz = stick.y; }
-      else { ax = stick.x; az = stick.y; }
+      else { ax = stick.x; az = stick.y; firing = true; }
     }
     const len = Math.hypot(ax, az), p = game.player;
     const aim = len > .08 ? { aimX: ax / len * 9, aimZ: az / len * 9 } :
-      cursor ? view.aimAt(cursor.x, cursor.y, p) : { aimX: p.ax * 9, aimZ: p.az * 9 };
-    return { ...aim, mx, mz, fire: mouseDown || tap || len > .08, dash, cast, divine };
+      cursor ? view.aimAt(cursor.x, cursor.y, p, rotated.matches) : { aimX: p.ax * 9, aimZ: p.az * 9 };
+    return { ...aim, mx, mz, fire: firing || len > .08, dash, cast, divine };
   }
 
   function onlineFrame(run) {
@@ -620,8 +651,12 @@
     frame = requestAnimationFrame(draw);
   }
 
-  function trackStick(s, e) {
-    const x = e.clientX - s.ox, y = e.clientY - s.oy;
+  // CSS 顺时针横置时，屏幕点 (x,y) 对应战场点 (y, 宽度-x)。按下与拖动必须用同一坐标系。
+  function touchPoint(e) {
+    return rotated.matches ? { x: e.clientY, y: battle.clientHeight - e.clientX } : { x: e.clientX, y: e.clientY };
+  }
+  function trackStick(s, point) {
+    const x = point.x - s.ox, y = point.y - s.oy;
     const range = Math.max(32, Math.hypot(x, y));
     s.x = x / range; s.y = y / range;
     s.el.firstElementChild.style.transform = `translate(${s.x * 32}px,${s.y * 32}px)`;
@@ -633,12 +668,16 @@
     e.preventDefault();
     battle.setPointerCapture(e.pointerId);
     if (e.pointerType === 'touch') {
-      const left = e.clientX < innerWidth / 2, el = $(left ? 'leftStick' : 'rightStick');
-      const stick = { left, el, ox: e.clientX, oy: e.clientY };
+      const point = touchPoint(e), left = point.x < battle.clientWidth / 2;
+      if ([...sticks.values()].some(s => s.left === left)) return;
+      const el = $(left ? 'leftStick' : 'rightStick');
+      const stick = { left, el, ox: point.x, oy: point.y };
+      cursor = null;
+      if (!left) tap = true;
       el.hidden = false;
-      el.style.left = e.clientX + 'px'; el.style.top = e.clientY + 'px';
+      el.style.left = point.x + 'px'; el.style.top = point.y + 'px';
       sticks.set(e.pointerId, stick);
-      trackStick(stick, e);
+      trackStick(stick, point);
     } else {
       cursor = { x: e.clientX, y: e.clientY };
       if (e.button === 0) mouseDown = tap = true;
@@ -646,7 +685,7 @@
     }
   });
   battle.addEventListener('pointermove', e => {
-    if (sticks.has(e.pointerId)) trackStick(sticks.get(e.pointerId), e);
+    if (sticks.has(e.pointerId)) trackStick(sticks.get(e.pointerId), touchPoint(e));
     else if (e.pointerType === 'mouse') cursor = { x: e.clientX, y: e.clientY };
   });
   function release(e) {
@@ -657,6 +696,7 @@
   battle.addEventListener('pointerup', release);
   battle.addEventListener('pointercancel', release);
   battle.addEventListener('lostpointercapture', release);
+  rotated.addEventListener('change', clearInput);
 
   window.addEventListener('keydown', e => {
     if (e.ctrlKey || e.metaKey || e.altKey) return;

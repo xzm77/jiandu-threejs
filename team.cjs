@@ -52,7 +52,7 @@ class Team extends Trial {
       }
     });
     this.rebalance();
-    this.opening(5 + this.extra * 2);
+    this.opening();
   }
 
   record(id, type, data = {}) {
@@ -67,9 +67,6 @@ class Team extends Trial {
 
   // 倒地不减难度；永久离场才按剩余人数缩放，并保留在场怪物的剩余血量比例。
   rebalance() {
-    this.extra = this.heroes.filter(h => !h.gone).length - 1;
-    this.spawnRate = 1 + this.extra * .45;
-    this.enemyLimit = 36 + this.extra * 6;
     for (const e of this.enemies) this.scaleHealth(e);
   }
 
@@ -115,7 +112,7 @@ class Team extends Trial {
   }
 
   down(h) {
-    Object.assign(h.player, { hp: 0, moving: false, dash: 0, invul: 0, attack: 0, hit: 0 });
+    Object.assign(h.player, { hp: 0, moving: false, dash: 0, invul: 0, ward: 0, attack: 0, hit: 0 });
     h.shots.length = h.orbit.length = 0;
     h.spell = h.divine = null;
     h.rescue = 0;

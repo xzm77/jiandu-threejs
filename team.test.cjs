@@ -215,12 +215,28 @@ test('共享修为，悟道冻结至 10 秒自动选牌，离开者不会卡住�
   assert.equal(run.state, 'fight');
 });
 
+test('同级悟道发各自流派的本命牌，飞升后招式、金身和护体剑分别同步', () => {
+  const run = party(3);
+  run.xp = run.need;
+  run.step(dt);
+  const choices = run.snapshot().heroes;
+  assert.deepEqual(choices.map(h => h.choices[0]), ['wheel', 'charge', 'ward']);
+  for (const h of choices) run.choose(h.id, 0);
+  run.beginWave(6);
+  run.step(dt, new Map(choices.map(h => [h.id, { cast: true, divine: true }])));
+  const frame = run.snapshot();
+  assert.deepEqual(frame.heroes.map(h => h.player.ward), [0, 0, 1.5]);
+  assert.deepEqual(frame.heroes.map(h => h.orbit.length), [2, 0, 0]);
+  assert.deepEqual(frame.heroes.map(h => h.divine.left), [5, 16, 11]);
+  assert.equal(Object.assign(Object.create(YunTrial.Trial.prototype), frame).need, run.need);
+});
+
 // 每 100 ms 做一次操作选择；全程只走位、瞄准、施法、选牌，不改波次、怪物、时间、血量或伤害。
-for (const count of [2, 4]) test(`${count} 人渡四劫、化神并击败第五位守关者`, t => {
+for (const count of [2, 4]) test(`${count} 人从炼气至飞升并击败第七位守关者`, t => {
   const run = party(count), inputs = new Map(), trials = [], stages = [], fights = [], invokes = [];
   let trialStart;
-  const want = ['split','pierce','power','haste','blast','chain','wheel','crit','body'];
-  for (let tick = 0; tick < 60 * 420; tick++) {
+  const want = ['split','glyph','charge','power','haste','blast','chain','wheel','ward','peal','crit','body'];
+  for (let tick = 0; tick < 60 * 720; tick++) {
     if (run.state === 'choose') {
       for (const h of run.heroes) {
         const key = want.find(k => h.choices.includes(k));
@@ -269,13 +285,13 @@ for (const count of [2, 4]) test(`${count} 人渡四劫、化神并击败第五�
   }
   t.diagnostic(`${run.state} · ${run.time.toFixed(1)} 秒 · Lv.${run.level} · 击败 ${run.kills} · 守关战 ${fights.join('/')} 秒 · 神通 ${invokes.length} 次 · 救援 ${run.heroes.reduce((n, h) => n + h.saves, 0)} 次`);
   if (run.state !== 'won') t.diagnostic(`${run.realm} · 守关者 ${run.boss?.hp} · ${run.guardPhase}`);
-  assert.deepEqual(trials, [0, 1, 2, 3, 4]);
-  assert.deepEqual(stages, [1, 2, 3, 4]);
-  assert.equal(fights.length, 5);
+  assert.deepEqual(trials, [0, 1, 2, 3, 4, 5, 6]);
+  assert.deepEqual(stages, [1, 2, 3, 4, 5, 6]);
+  assert.equal(fights.length, 7);
   assert.equal(new Set(invokes).size, count);
   assert.equal(run.state, 'won');
   assert.equal(run.rise, 0);
-  assert.ok(run.time >= 300 && run.time <= 420);
+  assert.ok(run.time >= 460 && run.time <= 720);
   assert.ok(run.boss.rage && run.boss.hp <= 0);
   assert.equal(run.kills, run.heroes.reduce((sum, h) => sum + h.slain, 0));
 });

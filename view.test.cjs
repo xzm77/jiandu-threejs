@@ -33,8 +33,15 @@ function context() {
   return ctx;
 }
 
+test('手机横置前后的同一擂台位置映射到相同的瞄准方向', () => {
+  const aim = (width, height, x, y, rotated) => YunView.prototype.aimAt.call({
+    el: { getBoundingClientRect: () => ({ left: 12, top: 20, width, height }) }
+  }, x + 12, y + 20, { x: -1, z: 3 }, rotated);
+  assert.deepEqual(aim(800, 360, 200, 270, false), aim(360, 800, 90, 200, true));
+});
+
 for (const kind of Object.keys(YunTrial.arts)) {
-  test(`${YunTrial.arts[kind].name}：五境模型、守关护体与反伤、封路雷、金光与三式神通的绘制参数`, () => {
+  test(`${YunTrial.arts[kind].name}：七境模型、守关护体与反伤、封路雷、金光与五式神通的绘制参数`, () => {
     const view = Object.assign(Object.create(YunView.prototype), {
       el: { style: {} }, ground: context(), effects: context(), gl: { render() {} },
       scene: new THREE.Scene(), pool: {}, bodies: new Map()
@@ -50,8 +57,14 @@ for (const kind of Object.keys(YunTrial.arts)) {
       view.scene.updateMatrixWorld();
       view.scene.traverse(obj => assert.ok(obj.matrixWorld.elements.every(Number.isFinite)));
     }
-    for (let stage = 0; stage < 5; stage++) {
+    run.ranks[run.art.pages[0]] = 2;
+    for (let stage = 0; stage < 7; stage++) {
+      assert.equal(run.stage, stage);
+      run.act(1 / 60, { cast: kind === 'fire' });
       draw();
+      if (kind === 'fire') assert.ok(view.effects.labels.has('金身'));
+      if (kind === 'sword') assert.equal(run.orbit.length, 4);
+      run.restore();
       run.beginTrial();
       const boss = run.boss;
       assert.equal(run.guardPhase, 'spawn');
@@ -105,7 +118,7 @@ for (const kind of Object.keys(YunTrial.arts)) {
         }
         draw();
         assert.ok(view.rites.some(f => f.last && f.stage === stage && f.index === skill.hits - 1));
-        assert.equal(!!view.el.style.transform, stage === 4 || kind === 'sword');
+        assert.equal(!!view.el.style.transform, stage >= 4 || kind === 'sword');
         motion.matches = true;
         draw();
         assert.equal(view.el.style.transform, '');
