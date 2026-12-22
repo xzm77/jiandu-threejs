@@ -15,7 +15,7 @@ globalThis.YunLan = function ({ show, close, home, icon, primary, action, closeB
   let mode = 'hunt', size = 0, week = false;
   let name = '云客' + Math.floor(Math.random() * 900 + 100);
   let code = /^\d{6}$/.test(params.get('room')) ? params.get('room') : '';
-  let socket, room, arena, targetPage, lastSend = 0, pending, boardQuery = 0;
+  let socket, room, arena, targetPage, lastSend = 0, lastFire = false, pending, boardQuery = 0;
 
   function notice(message) {
     if ($('netStatus')) $('netStatus').textContent = message;
@@ -150,6 +150,7 @@ globalThis.YunLan = function ({ show, close, home, icon, primary, action, closeB
     for (const hero of msg.heroes) {
       hero.player = merge(arena.heroes?.find(h => h.id === hero.id)?.player, hero.player);
       hero.art = arts[hero.kind];
+      if (hero.tether) hero.tether = hero.tether.map(id => msg.enemies.find(e => e.id === id)).filter(Boolean);
       for (const shot of hero.shots) {
         const speed = shot.ultimate ? 32 : hero.art.speed;
         glide(shot, shot.ax * speed, shot.az * speed);
@@ -186,8 +187,9 @@ globalThis.YunLan = function ({ show, close, home, icon, primary, action, closeB
       }
     }
     if (!p.hp || arena.countdown || socket.bufferedAmount > 8192) return;
-    if (now - lastSend < 32 && !input.dash && !input.cast && !input.divine) return;
+    if (now - lastSend < 32 && input.fire === lastFire && !input.dash && !input.cast && !input.divine) return;
     send({ type: 'input', ...input });
+    lastFire = input.fire;
     lastSend = now;
     return true;
   }

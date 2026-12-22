@@ -202,9 +202,12 @@ test('双人同级悟道分别选牌，过期输入无效，等待时战斗计�
   a.send({ type: 'start' });
   await a.next('frame');
   await advance(180 + 60 * 6);
-  a.send({ type: 'input', cast: true });
+  // 雷修在右侧出生，朝队友方向贯穿两人之间的妖群。
+  a.send({ type: 'input', cast: true, aimX: -4, aimZ: 0 });
   await wait(10);
   await advance(120);
+  const wave = await a.next('frame', f => f.events.some(e => e.type === 'beam'));
+  assert.equal(wave.events.find(e => e.type === 'beam').data.ax, -1);
   const turn = await b.next('frame', f => f.state === 'choose');
   assert.ok(turn.heroes.every(h => h.choices.length === 3));
   assert.deepEqual(turn.heroes.map(h => h.choices[0]), ['charge', 'ward']);

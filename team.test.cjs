@@ -13,6 +13,41 @@ function party(n = 2) {
   return new Team(members, { random: () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296) });
 }
 
+test('同队雷修独立叠印、引爆和同步，守关者回天清除所有人的印记', () => {
+  const team = new Team(['1', '2'].map(id => ({ id, name: '同道' + id, kind: 'thunder' })));
+  team.beginTrial();
+  const [a, b] = team.heroes, boss = team.boss;
+  boss.spawn = 0;
+  const inputs = new Map([a, b].map(h => [h.id, { fire: true, aimX: boss.x - h.player.x, aimZ: boss.z - h.player.z }]));
+  team.step(dt, inputs);
+  inputs.delete(b.id);
+  for (let i = 0; i < 16; i++) team.step(dt, inputs);
+  const before = team.snapshot().enemies[0];
+  for (let i = 0; i < 16; i++) team.step(dt, inputs);
+  assert.equal(a.marksOn(before), 2);
+  assert.equal(a.marksOn(boss), 0);
+  assert.equal(b.marksOn(boss), 1);
+  a.hit(boss, boss.hp);
+  assert.equal(b.marksOn(team.snapshot().enemies[0]), 0);
+});
+
+test('组队快照用敌人编号同步雷链，松手断链，雷光波只同步一次出手方向', () => {
+  const team = party(), h = team.heroes[1];
+  team.beginWave(2);
+  const enemies = [3, 6, 10].map(x => team.spawn('brute', { x, z: 0 }));
+  team.step(dt, new Map([[h.id, { fire: true, aimX: 4.8, aimZ: 0, cast: true }]]));
+  const hero = team.snapshot().heroes[1];
+  assert.deepEqual(hero.tether, enemies.map(e => e.id));
+  assert.equal(hero.shots.length, 0);
+  assert.equal(hero.spell.ax, 1);
+  for (let i = 0; i < 8; i++) team.step(dt);
+  const frame = team.snapshot();
+  assert.equal(frame.heroes[1].tether, undefined);
+  assert.equal(frame.heroes[1].spell, null);
+  assert.deepEqual(frame.events.filter(e => e.type === 'beam').map(e => [e.id, e.data.ax, e.data.az]), [[h.id, 1, 0]]);
+  assert.deepEqual(team.snapshot().events, []);
+});
+
 test('队伍规模影响敌人数量和血量；独立走位、合击和特效只结算一次', () => {
   const duo = party(), four = party(4);
   assert.ok(four.enemies.length > duo.enemies.length && four.enemies[0].hp > duo.enemies[0].hp);
@@ -120,11 +155,15 @@ test('化神神通独立判定、同步与冷却，倒地中止未完成的神�
   assert.equal(cast.heroes[1].player.divineSpent, 1);
   assert.deepEqual(cast.heroes[1].divine, b.divine);
   assert.notEqual(cast.heroes[1].divine, b.divine);
-  for (let i = 0; i < 36; i++) run.step(dt, inputs);
+  for (let i = 0; i < 29; i++) run.step(dt, inputs);
   const next = run.snapshot();
   assert.ok(next.events.some(e => e.type === 'smite' && e.id === b.id));
   assert.ok(!next.events.some(e => e.type === 'invoke'));
-  assert.ok(next.heroes[1].divine.left < cast.heroes[1].divine.left);
+  assert.equal(next.heroes[1].divine, null);
+  run.step(dt, inputs);
+  assert.ok(b.divine);
+  // 雷修第二次出手会重新获得 0.55 秒护体；此处单独验证倒地中断。
+  b.player.invul = 0;
   b.hurt(999);
   assert.equal(run.snapshot().heroes[1].divine, null);
   assert.ok(a.player.hp && !b.player.hp);
@@ -227,7 +266,8 @@ test('同级悟道发各自流派的本命牌，飞升后招式、金身和护�
   const frame = run.snapshot();
   assert.deepEqual(frame.heroes.map(h => h.player.ward), [0, 0, 1.5]);
   assert.deepEqual(frame.heroes.map(h => h.orbit.length), [2, 0, 0]);
-  assert.deepEqual(frame.heroes.map(h => h.divine.left), [5, 16, 11]);
+  assert.deepEqual(frame.heroes.map(h => h.divine.left), [5, 1, 11]);
+  assert.equal(frame.heroes[1].divine.surge, true);
   assert.equal(Object.assign(Object.create(YunTrial.Trial.prototype), frame).need, run.need);
 });
 

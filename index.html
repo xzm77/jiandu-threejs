@@ -20,6 +20,7 @@
       <symbol id="i-attack" viewBox="0 0 40 40"><path d="m14 22 15-16 8-3-3 8-16 15m-7-8 11 11m-8-4-8 8-2-2 8-8m6-1 14-14"/><path d="M6 19C8 11 15 6 23 5M14 34c11 3 20-5 22-16-4 8-11 14-22 16Z"/></symbol>
       <symbol id="i-fire" viewBox="0 0 32 32"><path d="M16 29C6 29 2 20 8 11c0 4 2 6 3 6C9 9 18 9 15 2c10 5 4 14 9 13 1-1 1-3 1-5 8 12-1 19-9 19Z"/><path d="M15 29c-7-4 1-8 1-13 1 4 9 10 1 13"/></symbol>
       <symbol id="i-thunder" viewBox="0 0 32 32"><path d="M18 2 6 18h9l-2 12 13-17h-9Z"/><path d="M11 5 6 11M20 26l6-7"/></symbol>
+      <symbol id="i-thunderWave" viewBox="0 0 32 32"><circle cx="9" cy="23" r="6"/><path d="M13 27 30 10M5 19 22 2M9 23l10-12-1 5L29 3M10 11l-5 2 3-6M21 22l-1 5 7-3"/></symbol>
       <symbol id="i-swordArt" viewBox="0 0 32 32"><path d="M16 2v7m-8-3 2 3h12l2-3M12 9l1 12 3 9 3-9 1-12m-4 3v11M3 16l6 6m-5 3 6 1m19-10-6 6m5 3-6 1"/></symbol>
       <symbol id="i-fireArt" viewBox="0 0 32 32"><path d="m16 2 14 14-14 14L2 16ZM8 8h16v16H8Zm4 5h8m-4-3v11m-4-2 8-3m-2 3 2 2"/></symbol>
       <symbol id="i-thunderArt" viewBox="0 0 32 32"><path d="m19 6-9 12h6l-2 9 9-13h-6ZM8 18l-5-3 7-10M23 7l6 4-6 12M13 3h3M6 23l3 3m10 3 3-2"/></symbol>
@@ -73,7 +74,7 @@
       <span><kbd>E</kbd> 绝技</span>
       <span><kbd>F</kbd> 金丹神通</span>
     </div>
-    <p class="touch-hint">开战切换横屏 · 左手移动 · 右手长按连发，拖动转向</p>
+    <p class="touch-hint">开战切换横屏 · 左手移动 · 右手长按攻击，拖动转向</p>
     <noscript>请开启浏览器 JavaScript 后再试。</noscript>
   </main>
 
@@ -144,8 +145,8 @@
     </div>
     <div class="abilities" role="group" aria-label="战斗招式">
       <button id="attack" class="ability" aria-label="攻击近敌，长按连发，拖动转向">
-        <span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-attack"/></svg></span>
-        <span>攻击</span>
+        <span class="disc" id="attackIcon"></span>
+        <span id="attackName">攻击</span>
       </button>
       <button id="dash" class="ability" aria-label="踏云闪避">
         <span class="disc"><svg class="icon"><use href="#i-stride"/></svg><i></i><b></b></span>

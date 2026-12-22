@@ -6,9 +6,9 @@
   const attack = $('attack'), viewport = document.querySelector('meta[name="viewport"]');
   const menuViewport = viewport.content;
   const touch = matchMedia('(pointer: coarse)').matches;
-  const touchHint = '左手移动 · 长按攻击连发，拖动转向';
+  const touchHint = '左手移动 · 长按持续攻击，拖动转向';
   const rotated = matchMedia('(pointer: coarse) and (orientation: portrait)');
-  const icons = { pierce: 'sword', blast: 'fire', chain: 'thunder', rain: 'swordArt', glyph: 'fireArt', charge: 'thunderArt' };
+  const icons = { pierce: 'sword', blast: 'fire', chain: 'thunder', rain: 'swordArt', glyph: 'fireArt', charge: 'thunderArt', converge: 'thunder' };
   const icon = name => `<svg class="icon" aria-hidden="true"><use href="#i-${icons[name] || name}"/></svg>`;
   const clock = n => [Math.floor(n / 60), Math.floor(n % 60)].map(x => String(x).padStart(2, '0')).join(':');
   const rank = n => '零一二三四五'[n] + '重';
@@ -28,7 +28,7 @@
     try { localStorage.setItem(storage, JSON.stringify(records)); } catch { /* 只保留本次会话记录。 */ }
   }
 
-  let selected = 'sword', hard = false;
+  let selected = document.body?.dataset.preview === 'thunder' ? 'thunder' : 'sword', hard = false;
   let game, view, assist, ready, screen = '', frame, previous, bank, toastEnd;
   let offerKey, choosing;
   let audio, lastHit = 0, lastPick = 0, lastStrike = 0;
@@ -76,6 +76,13 @@
     o.stop(t + length);
   }
 
+  function thunderClap(heavy) {
+    if (!audio || records.muted) return;
+    note(2460, 135, .07, .057, 'sawtooth');
+    note(190, 41, heavy ? .64 : .31, heavy ? .22 : .125, 'triangle', .015);
+    if (heavy) note(85, 31, .83, .17, 'sine', .11);
+  }
+
   function chime(notes) {
     notes.forEach((frequency, i) => note(frequency, frequency, .52, .095, 'sine', i * .085));
   }
@@ -99,7 +106,8 @@
     selected = kind;
     for (const b of $('paths').children) b.setAttribute('aria-pressed', b.dataset.kind === kind);
     const art = arts[kind];
-    $('intro').innerHTML = `${art.shot}<span>｜</span>本命 · <strong>${books[art.pages[0]].name}</strong><span>｜</span>绝技 · ${art.spell}`;
+    $('intro').innerHTML = kind === 'thunder' ? `<strong>${art.path}</strong><span>｜</span>${art.shot}` :
+      `${art.shot}<span>｜</span>本命 · <strong>${books[art.pages[0]].name}</strong><span>｜</span>绝技 · ${art.spell}`;
   }
 
   function refreshMenu() {
@@ -155,7 +163,17 @@
         break;
       case 'hurt': note(135, 36, .24, .13, 'triangle'); break;
       case 'dash': note(160, 551, .16, .053, 'triangle'); break;
-      case 'cast': chime([196, 392, 587, 784]); break;
+      case 'bolt':
+        if (data.main && !data.divine) thunderClap(false);
+        break;
+      case 'cast':
+        if (selected === 'thunder') note(155, 1260, game.art.windup, .095, 'triangle');
+        else chime([196, 392, 587, 784]);
+        break;
+      case 'beam':
+        thunderClap(true);
+        note(880, 70, .41, .07, 'triangle');
+        break;
       case 'invoke':
         message(`${waves[data.stage].realm} · ${arts[data.kind].forms[data.stage - 2].name}`, 1.45);
         note(131, 784, .52, .12, 'triangle');
@@ -163,7 +181,7 @@
       case 'smite':
         if (data.kind === 'sword') { note(210, 35, .62, .2, 'triangle'); note(988, 247, .5, .08); }
         else if (data.kind === 'fire') note(293, 55, .46, .13, 'triangle');
-        else note(1108, 110, .24, .08, 'triangle');
+        else thunderClap(true);
         break;
       case 'strike':
         if (game.time > lastStrike + .1) { note(164, 42, .32, .09, 'triangle'); lastStrike = game.time; }
@@ -226,11 +244,12 @@
     const links = bondsFor(selected).map(b => `${books[b.a].name} ＋ ${books[b.b].name}：${b.text}`).join('<br>');
     show('guide', `${closeButton}<p class="rule">剑渡云关</p><h2 id="panelTitle">修行指南</h2>
       <div class="instructions">
-        <p><strong>手动御敌</strong><span>${touch ? '左摇杆只管移动。右下大圆键点按攻击近敌，长按连发，按住拖动可转向。左侧小键闪避，上方施放绝技和神通。' :
-          'WASD 走位，按住鼠标左键瞄准连发，或用方向键攻击。空格闪避，E 或右键施放绝技，Esc 暂停。'}</span></p>
+        <p><strong>手动御敌</strong><span>${touch ? '左摇杆只管移动。右下大圆键点按攻击近敌，长按持续攻击，按住拖动可转向。左侧小键闪避，上方施放绝技和神通。' :
+          'WASD 走位，按住鼠标左键持续攻击，或用方向键攻击。空格闪避，E 或右键施放绝技，Esc 暂停。'}</span></p>
         <p><strong>单人辅助</strong><span>自动战斗${touch ? '' : '（G）'}瞄准最近的可攻击目标，反伤预警时收招。自动躲避${touch ? '' : '（H）'}避开弹幕、冲锋与劫雷。两项都开还会拾灵珠、踩金阵。手动优先，悟道由你选，联机不可用。</span></p>
-        <p><strong>${art.spell}</strong><span>${art.guide}施放时清除身边妖弹。</span></p>
+        <p><strong>${art.spell}</strong><span>${art.guide}${selected === 'thunder' ? '' : '施放时清除身边妖弹。'}</span></p>
         <p><strong>灵珠悟道</strong><span>靠近灵珠，升级后任选一本功法。首次必见「${books[art.pages[0]].name}」。筑基后站进金阵聚气，可以回血并清除妖弹。</span></p>
+        ${selected === 'thunder' ? '<p><strong>紫霄天罚道</strong><span>长按牵出雷链，随准星转向，松手断链。初始连 3 敌，最多 5 敌。每次放电各叠一印，5 秒内可续印。炼气、筑基时前两印伤害低，第三印引雷并放出余弧。金丹起雷链威力全开，主击斩杀也能放出余弧。每次放电最多 4 道余弧，可叠至两印，不再连锁。</span></p>' : ''}
         ${art.pages.map(k => `<p><strong>${books[k].name}</strong><span>${books[k].text}</span></p>`).join('')}
         <p><strong>功法合鸣</strong><span>${links}</span></p>
         <p><strong>雷劫破境</strong><span>红圈追身，走开即可；橙色「封」雷落地后仍会伤人，等电痕消散再过。穿雷墙缺口，将妖怪引出「疾」「护」雷圈，防止它们加速或免伤。</span></p>
@@ -348,7 +367,9 @@
     game.practice = practice;
     const { stage, duel } = practice;
     const [core, technique, mastery, element] = game.art.pages;
-    const pages = [core, 'power', technique, 'haste', 'magnet', 'crit', 'body', 'power',
+    const pages = game.kind === 'thunder' ? [core, mastery, technique, 'body', core, mastery, technique, technique,
+      'magnet', 'frost', 'body', 'power', 'haste', element, 'crit', 'power', 'stride', 'echo', 'power', 'haste',
+      core, element, 'power', 'crit', 'haste', 'power', 'echo'] : [core, 'power', technique, 'haste', 'magnet', 'crit', 'body', 'power',
       'echo', 'frost', mastery, core, technique, 'haste', 'crit', element,
       'power', 'stride', 'body', 'haste', mastery, core, 'power', 'crit', 'haste', 'power', 'echo'];
     for (const k of pages.slice(0, stage * 4 + (duel ? 3 : 0))) {
@@ -363,6 +384,9 @@
       game.beginWave(stage - 1);
       game.ascend();
       game.opening(8 + stage);
+      if (game.kind === 'thunder' && stage === 2) {
+        for (const x of [4, 6.5, 12]) game.spawn('brute', { x, z: 0 });
+      }
     }
   }
 
@@ -386,7 +410,8 @@
       $('toast').textContent = '';
       $('practiceTools').hidden = !practice;
       if (practice) { audioStart(); rehearse(practice); }
-      $('ready').textContent = !ready ? '' : practice ? `${realm()} · ${reward()}　${form() ? (touch ? '点按神通试招' : '按 F 试招') : '移动或出手开战'}` :
+      const combo = touch ? '长按雷链拖动瞄准 → 点雷光波 → 2 秒内点神通' : '按住左键牵雷 → 瞄准按 E 贯穿 → 2 秒内按 F';
+      $('ready').textContent = !ready ? '' : practice && game.kind === 'thunder' && form() ? combo : practice ? `${realm()} · ${reward()}　${form() ? (touch ? '点按神通试招' : '按 F 试招') : '移动或出手开战'}` :
         touch ? touchHint : 'WASD 移动，按住左键攻击 · 操作或开启辅助即开战';
       $('teammates').replaceChildren();
       $('teammates').hidden = !run || run.heroes.length < 2;
@@ -404,9 +429,15 @@
       $('pause').setAttribute('aria-label', $('pause').title);
       $('build').setAttribute('aria-label', run ? '查看功法（不暂停）' : '查看功法与暂停');
       $('battle').style.setProperty('--spirit', game.art.color);
-      $('crest').innerHTML = $('spellIcon').innerHTML = icon(selected);
+      const thunder = game.kind === 'thunder';
+      $('crest').innerHTML = icon(selected);
+      $('attackIcon').innerHTML = icon(thunder ? 'thunder' : 'attack');
+      $('attackName').textContent = thunder ? '雷链' : '攻击';
+      attack.setAttribute('aria-label', thunder ? '长按雷链持续攻击，拖动转向，松手断链' : '攻击近敌，长按连发，拖动转向');
+      $('spellIcon').innerHTML = icon(thunder ? 'thunderWave' : selected);
       $('spellName').textContent = game.art.spell;
       $('spell').title = game.art.guide;
+      $('spell').setAttribute('aria-label', `绝技 · ${game.art.spell}`);
       $('divineIcon').innerHTML = icon(game.kind + 'Art');
       $('bonds').textContent = game.links.map(b => b.name).join(' · ');
       music.currentTime = 0;
@@ -552,7 +583,7 @@
     const [first, second] = game.bosses, wave = waves[stage];
     const fraction = first ? first.hp / first.maxHp : waveLeft / wave.seconds;
     write('realm', realm());
-    write('level', `${game.art.name} · ${game.level} 级`);
+    write('level', game.player.surge > 0 ? `雷涌 · ${game.player.surge.toFixed(1)} 秒` : `${game.art.name} · ${game.level} 级`);
     write('hp', `${p.hp} / ${p.maxHp}`);
     write('xp', `修为 ${game.xp} / ${game.need}`);
     $('hpFill').style.transform = `scaleX(${p.hp / p.maxHp})`;
@@ -598,7 +629,8 @@
     const ax = held('ArrowRight') - held('ArrowLeft'), az = held('ArrowDown') - held('ArrowUp');
     const len = Math.hypot(ax, az), p = game.player;
     const firing = mouseDown || tap || !!attackStick;
-    const near = touch && firing && !touchAim && !cursor && !len ? game.scanTargets().target : null;
+    const lock = firing || (cast && game.kind === 'thunder');
+    const near = touch && lock && !touchAim && !cursor && !len ? game.scanTargets().target : null;
     const aim = len ? { aimX: ax / len * 9, aimZ: az / len * 9 } :
       near ? { aimX: near.x - p.x, aimZ: near.z - p.z } :
       cursor ? view.aimAt(cursor.x, cursor.y, p, rotated.matches) : touchAim || { aimX: p.ax * 9, aimZ: p.az * 9 };
@@ -746,7 +778,12 @@
   battle.addEventListener('pointermove', e => {
     if (e.pointerId === moveStick?.id) trackStick(moveStick, touchPoint(e));
     else if (e.pointerId === attackStick?.id) trackStick(attackStick, touchPoint(e));
-    else if (e.pointerType === 'mouse') cursor = { x: e.clientX, y: e.clientY };
+    else if (e.pointerType === 'mouse' && !e.target.closest('button')) {
+      cursor = { x: e.clientX, y: e.clientY };
+      // 鼠标已有一键按下时，另一键的按下或松开只会产生 pointermove。
+      if (e.button === 2 && (e.buttons & 2)) cast = true;
+      if (e.button === 0) mouseDown = !!(e.buttons & 1);
+    }
   });
   function release(e) {
     if (e.pointerType === 'mouse' && !(e.buttons & 1)) mouseDown = false;
@@ -811,7 +848,7 @@
   for (const b of $('paths').children) b.onclick = () => select(b.dataset.kind);
   $('guide').onclick = guide;
   $('start').onclick = () => start();
-  $('practice').onclick = () => { expandPractice(true); start(null, { stage: 1 }); };
+  $('practice').onclick = () => { expandPractice(true); start(null, { stage: selected === 'thunder' ? 2 : 1 }); };
   $('practiceToggle').onclick = () => expandPractice($('practicePanel').hidden);
   $('practiceStages').innerHTML = waves.slice(1).map((wave, i) =>
     `<button value="${i + 1}">${wave.realm}</button>`).join('');

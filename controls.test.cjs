@@ -6,7 +6,7 @@ const { runInNewContext } = require('node:vm');
 require('./trial.js');
 
 // 走 app.js 的事件监听和真实战斗帧，只替代页面、渲染和时钟。
-function play(touch, portrait = false, entry = 'start') {
+function play(touch, portrait = false, entry = 'start', preview) {
   const nodes = new Map(), abilities = ['attack', 'dash', 'spell', 'divine'];
   const viewport = { content: 'width=device-width, initial-scale=1' };
   const listen = { addEventListener(type, fn) { this[type] = fn; } };
@@ -25,7 +25,7 @@ function play(touch, portrait = false, entry = 'start') {
   const window = { ...listen, screen: {} }, battle = el('battle');
   Object.assign(battle, { clientWidth: 800, clientHeight: 360 });
   runInNewContext(readFileSync(require.resolve('./app.js'), 'utf8'), {
-    window, document: { ...listen, getElementById: el, createElement: el, querySelector: () => viewport },
+    window, document: { ...listen, body: { dataset: { preview } }, getElementById: el, createElement: el, querySelector: () => viewport },
     matchMedia: q => ({ ...listen, matches: touch && (!q.includes('portrait') || portrait) }),
     performance: { now: () => now }, requestAnimationFrame(fn) { frame = fn; }, cancelAnimationFrame() {},
     YunTrial, YunLan: () => ({}), YunView: class {
@@ -37,9 +37,9 @@ function play(touch, portrait = false, entry = 'start') {
   el(entry).onclick();
   return {
     el, window, game, viewport,
-    point(type, id, x, y, target = 'battle') {
+    point(type, id, x, y, target = 'battle', buttons = {}) {
       battle[type]({ pointerType: touch ? 'touch' : 'mouse', pointerId: id, clientX: x, clientY: y,
-        button: 0, target: el(target), preventDefault() {} });
+        button: type === 'pointermove' ? -1 : 0, ...buttons, target: el(target), preventDefault() {} });
     },
     step() {
       frame(now += 17);
@@ -47,6 +47,57 @@ function play(touch, portrait = false, entry = 'start') {
     }
   };
 }
+
+test('天罚体验版预选雷修，试演从金丹开始并带满传导与回流', () => {
+  const { game, el } = play(false, false, 'practice', 'thunder');
+  assert.equal(game.kind, 'thunder');
+  assert.equal(game.stage, 2);
+  assert.deepEqual([game.ranks.charge, game.ranks.chain, game.ranks.converge], [2, 3, 3]);
+  assert.match(el('intro').innerHTML, /紫霄天罚道/);
+  assert.equal(el('spellName').textContent, '紫霄雷光波');
+  assert.equal(el('attackName').textContent, '雷链');
+  assert.equal(game.enemies.filter(e => e.kind === 'brute' && e.z === 0 && e.x > 0).length, 3);
+});
+
+test('雷修左键长按时右键发波，准星后续转向不扫射，右键未松也能断链', () => {
+  const { game, point, step } = play(false, false, 'start', 'thunder');
+  game.beginWave(2);
+  game.spawn('brute', { x: 5, z: 0 });
+  game.spawn('brute', { x: 8, z: 0 });
+  point('pointerdown', 1, 5, 0);
+  step();
+  assert.equal(game.tether.length, 2);
+  point('pointermove', 1, 5, 0, 'battle', { button: 2, buttons: 3 });
+  step();
+  assert.equal(game.player.surge, 2);
+  point('pointermove', 1, 0, 6);
+  assert.equal(step()[4], true);
+  assert.deepEqual([game.player.az, game.spell.ax, game.spell.az], [1, 1, 0]);
+  point('pointermove', 1, 0, 6, 'battle', { button: 0, buttons: 2 });
+  assert.equal(step()[4], false);
+  assert.equal(game.tether, null);
+  for (let i = 0; i < 7; i++) step();
+  assert.equal(game.kills, 2);
+});
+
+test('触控雷链拖动可指定雷光波方向，取消攻击不打断已经出手的绝技', () => {
+  const { game, point, step } = play(true, false, 'start', 'thunder');
+  game.beginWave(2);
+  const left = game.spawn('brute', { x: -6, z: 0 });
+  game.spawn('brute', { x: 3, z: 0 });
+  point('pointerdown', 2, 730, 280, 'attack');
+  point('pointermove', 2, 665, 280);
+  point('pointerdown', 3, 610, 225, 'spell');
+  step();
+  assert.deepEqual(game.tether, [left]);
+  assert.equal(game.spell.ax, -1);
+  point('pointercancel', 2);
+  step();
+  assert.equal(game.tether, null);
+  for (let i = 0; i < 8; i++) step();
+  assert.equal(left.hp, 0);
+  assert.equal(game.kills, 1);
+});
 
 test('双指：左手移动不转向，右手拖动瞄准，松开左手仍可原地连发', () => {
   const { point, step, game } = play(true);

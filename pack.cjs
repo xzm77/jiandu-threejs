@@ -15,6 +15,9 @@ const html = read('index.html')
     return '';
   })
   .replace('</body>', () => `${scripts.join('\n')}\n</body>`);
-const dest = path.join(__dirname, '剑渡云关.html');
-fs.writeFileSync(dest, html);
-console.log(`${dest} · ${scripts.length} scripts · ${Buffer.byteLength(html)} bytes`);
+const preview = process.argv.includes('--thunder');
+const dest = path.join(__dirname, preview ? '剑渡云关-紫霄天罚道-V4.html' : '剑渡云关.html');
+const output = preview ? html.replace('<body>', '<body data-preview="thunder">')
+  .replace('剑渡云关 · 七境飞升</title>', '剑渡云关 · 紫霄天罚道 V4</title>') : html;
+fs.writeFileSync(dest, output);
+console.log(`${dest} · ${scripts.length} scripts · ${Buffer.byteLength(output)} bytes`);

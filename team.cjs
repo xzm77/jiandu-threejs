@@ -11,6 +11,7 @@ function enemyView(e) {
     moving: e.moving, spawn: round(Math.max(0, e.spawn)), hit: round(e.hit), attack: round(e.attack),
     frozen: round(Math.max(0, e.frozen)), stun: round(Math.max(0, e.stun)), warning: round(Math.max(0, e.warning)),
     shield: round(Math.max(0, e.shield)), haste: round(Math.max(0, e.haste)) };
+  if (e.marks !== undefined) out.marks = e.marks && { ...e.marks };
   if (e.warning > 0) {
     out.intent = e.intent;
     out.windup = e.windup;
@@ -28,7 +29,7 @@ function heroView(h) {
   return {
     id: h.id, name: h.name, kind: h.kind, player: { ...h.player }, ranks: { ...h.ranks },
     choices: [...h.choices], rerolls: h.rerolls, shots: h.shots.map(s => ({ ...facing(s), ultimate: s.ultimate })),
-    orbit: h.orbit.map(o => ({ ...point(o), dir: round(o.dir) })),
+    orbit: h.orbit.map(o => ({ ...point(o), dir: round(o.dir) })), tether: h.tether?.map(e => e.id),
     spell: h.spell && { ...h.spell }, divine: h.divine && { ...h.divine },
     kills: h.slain, damage: h.dealt, saves: h.saves, rescue: round(h.rescue), gone: h.gone
   };
@@ -112,9 +113,10 @@ class Team extends Trial {
   }
 
   down(h) {
+    if (h.kind === 'thunder') h.player.surge = 0;
     Object.assign(h.player, { hp: 0, moving: false, dash: 0, invul: 0, ward: 0, attack: 0, hit: 0 });
     h.shots.length = h.orbit.length = 0;
-    h.spell = h.divine = null;
+    h.tether = h.spell = h.divine = null;
     h.rescue = 0;
     if (this.lastCast?.hero === h) this.lastCast = null;
     if (this.heroes.every(other => !other.player.hp)) {

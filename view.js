@@ -28,7 +28,7 @@ globalThis.YunView = (() => {
   const stormGuard = { ...guards[6], color: '#91eeff', dye: 0x3786ed, count: 8, mark: [-6,5, 2,-5, -5,-5, 6,-20] };
   const guardFor = (game, e) => e === game.bosses[1] ? stormGuard : guards[game.stage];
   const duration = { hit: .51, kill: .38, arc: .19, bolt: .22, blast: .36, cast: .4,
-    dash: .25, seal: .74, strike: .38, storm: .38, burn: .43, hurt: .54, heal: .8, rage: 1.35 };
+    dash: .25, seal: .74, strike: .38, beam: .48, burn: .43, hurt: .54, heal: .8, rage: 1.35 };
   const danger = '#ff5636', amber = '#ffad32', thunder = '#d6bcff', gold = '#ffdb80', wind = '#8bedff';
   const reduced = matchMedia('(prefers-reduced-motion: reduce)');
 
@@ -109,7 +109,7 @@ globalThis.YunView = (() => {
     c.fillText(text, x, y);
   }
 
-  function lightning(c, x, y, tx, ty, color, phase) {
+  function lightning(c, x, y, tx, ty, color, phase, scale = 1) {
     const points = [x, y];
     if (reduced.matches) phase = 0;
     const steps = Math.max(4, Math.ceil(Math.hypot(tx - x, ty - y) / 16));
@@ -118,8 +118,105 @@ globalThis.YunView = (() => {
         y + (ty - y) * i / steps + Math.cos(phase + i * 8.2) * 6);
     }
     points.push(tx, ty);
-    path(c, points, color + '88', 8);
-    path(c, points, '#fff9ea', 2.2);
+    path(c, points, color + '88', 8 * scale);
+    path(c, points, '#fff9ea', 2.2 * scale);
+  }
+
+  function lightningChain(c, hero, time, remote) {
+    const { player: p, tether } = hero, t = reduced.matches ? 0 : time;
+    const phase = Math.floor(t * 18), tint = p.surge ? gold : thunder;
+    let x = X(p.x + p.ax * .72), y = Y(p.z + p.az * .72, 1);
+    c.save();
+    if (remote) c.globalAlpha = .55;
+    glow(c, x, y, tint, 30);
+    ring(c, x, y, 7, 7, '#fffbea', tint);
+    if (!tether.length) lightning(c, x, y, X(p.x + p.ax * 2), Y(p.z + p.az * 2, AIM), tint, phase, .8);
+    for (const [i, target] of tether.entries()) {
+      const tx = X(target.x), ty = Y(target.z, target.kind === 'boss' ? 1.25 : AIM);
+      const tone = i ? wind : tint, size = i ? 1 : p.surge ? 2.5 : 1.8;
+      path(c, [x,y,tx,ty], i ? '#766bff42' : '#7533db70', size * 12);
+      lightning(c, x, y, tx, ty, tone, phase + i * 5, size);
+      if (!i && !remote) lightning(c, x, y, tx, ty, '#985aff', phase + 3, .75);
+      if (!remote && !reduced.matches) {
+        const u = (t * 4 + 1 - i * .18) % 1;
+        glow(c, x + (tx - x) * u, y + (ty - y) * u, '#ffffff', 12 * size);
+      }
+      glow(c, tx, ty, tone, 17 * size);
+      ring(c, tx, ty, 4 * size, 4 * size, '#fffdef', tone);
+      x = tx; y = ty;
+    }
+    c.restore();
+  }
+
+  function thunderBeam(c, s, u, charging, remote) {
+    const dx = s.ax * SX, dy = s.az * SZ, scale = Math.hypot(dx, dy);
+    // 沿投影轴作画，垂直于轴的宽度仍取自擂台上的实际判定带。
+    const length = s.length * scale, radius = s.radius * SX * SZ / scale, core = radius * s.core / s.radius;
+    const still = reduced.matches, phase = still ? 0 : Math.floor(u * 9);
+    const start = Math.min(length * .25, scale * .85);
+    c.save();
+    c.translate(X(s.x), Y(s.z, AIM));
+    c.rotate(Math.atan2(dy, dx));
+    if (remote) c.globalAlpha *= .55;
+    if (charging) {
+      const q = still ? .75 : u, r = 9 + 19 * q;
+      c.setLineDash([13, 8]);
+      for (const d of [-1,1]) path(c, [0,d*radius,length,d*radius], '#dbcfffbd', 2);
+      c.setLineDash([]);
+      path(c, [0,0,length,0], '#fff6b7d4', 2);
+      glow(c, start, 0, '#8f45ff', r * 3.2);
+      ring(c, start, 0, r, r, '#f5eeff', wind, 3);
+      for (let i = 0; i < 5; i++) {
+        const a = i * TAU / 5 + q * 1.3, reach = 96 - q * 56;
+        lightning(c, start + Math.cos(a) * reach, Math.sin(a) * reach, start, 0, thunder, phase + i);
+      }
+    } else {
+      const force = still ? 1 : 1 - u ** 3, r = radius * force, inner = core * force;
+      const plasma = c.createLinearGradient(0, -r, 0, r);
+      plasma.addColorStop(0, '#7833ed45');
+      plasma.addColorStop(.18, '#9144ffed');
+      plasma.addColorStop(.5, '#ccfaff');
+      plasma.addColorStop(.82, '#9144ffed');
+      plasma.addColorStop(1, '#7833ed45');
+      c.fillStyle = plasma;
+      c.fillRect(start, -r, length - start, 2 * r);
+      path(c, [0,0,start,-inner,length,-inner,length,inner,start,inner], '#fffff2');
+      for (const d of [-1,1]) {
+        lightning(c, start, d * r * .55, length, d * r * .85, wind, phase + d, 1.55);
+        path(c, [start,d*inner,length,d*inner], '#fff1a5', 3);
+      }
+      const head = still ? length : start + (length - start) * Math.min(1, u * 3.8);
+      glow(c, head, 0, thunder, r * 1.5, r * 1.7);
+      ring(c, head, 0, r * .44, r, '#f8faffc9', wind, 4);
+      for (let i = 0; i < 3; i++) {
+        const k = still ? i / 3 : (u * 1.8 + i / 3) % 1;
+        ring(c, start + (length - start) * k, 0, r * .25, r * (1 + .35 * k), null, i ? '#f5ecffcf' : gold, 3);
+      }
+      glow(c, start, 0, '#fbf6ff', r * 1.6);
+      ring(c, start, 0, r * .49, r * .9, '#fffcea', gold, 3);
+    }
+    c.restore();
+  }
+
+  function skyBolt(c, x, y, f, u) {
+    const still = reduced.matches, phase = still ? 0 : Math.floor(u * 6);
+    const force = f.remote ? .8 : f.divine ? 2 : 1;
+    const tint = f.surge || f.back ? gold : thunder;
+    const reach = force * (still ? 65 : 25 + 91 * Math.sqrt(u));
+    const width = force * (still ? 1 : 1 + 2.6 * (1 - u) ** 3);
+    const top = f.divine ? -30 : y - 345;
+    glow(c, x, y - 8, '#823fff', reach * 1.4, reach * .68);
+    ring(c, x, y, reach, reach * .44, null, tint, width * 1.7);
+    if (!still && u < .65) {
+      for (let i = 0; i < 10; i++) {
+        const a = i * TAU / 10 + x, dx = Math.cos(a) * reach, dy = Math.sin(a) * reach * .48;
+        path(c, [x + dx * .5,y + dy * .5,x + dx,y + dy,x + dx * .7,y + dy * .78 - 5], i % 2 ? tint : '#fffdeb');
+      }
+      for (const d of [-1, 1]) lightning(c, x + d * reach, top + 60, x, y - 6, tint, phase + d, width * .42);
+    }
+    lightning(c, x + 18, top, x, y - 6, '#a26aff', phase, width);
+    glow(c, x, y - 15, '#fffde0', 28 * width, 14 * width);
+    if (f.back || f.divine) label(c, f.divine ? (f.surge ? '天罚 · 雷涌' : '天罚') : `归一 ×${f.back}`, x, y + 38, gold, f.divine ? 28 : 21);
   }
 
   function blade(c, x, y, angle, color, scale = 1) {
@@ -653,6 +750,17 @@ globalThis.YunView = (() => {
       if (e.hp <= 0) continue;
       const x = X(e.x), y = Y(e.z), h = bodyHeight(e.kind, game.stage) * SY;
       const rx = e.r * SX * 1.38 + 3, size = .8 + e.r * .24;
+      const marks = game.kind === 'thunder' && game.marksOn(e);
+      if (marks) {
+        const my = Math.max(24, y - h - 26);
+        if (marks === 2) glow(c, x, my, '#9855ff', 34, 18);
+        for (const side of [-1, 1]) {
+          const mx = x + side * 8;
+          gem(c, mx, my, 8, 11, '#241336');
+          gem(c, mx, my, 6, 8, side < 0 || marks === 2 ? thunder : '#5e5070');
+          if (marks === 2) gem(c, mx, my, 3, 6, '#fffadf');
+        }
+      }
       if (e.shield > 0) {
         ring(c, x, y - h * .49, rx, h * .59, '#fff5a219', gold, 2.3);
         ring(c, x, y - h * .49, rx - 4, h * .56, null, '#fff7d8', 2, 3.37, 1.04);
@@ -895,8 +1003,12 @@ globalThis.YunView = (() => {
       x + (1.11*p.ax+.26*p.az)*SX, y + (1.11*p.az-.26*p.ax)*SZ], '#fff3be');
   }
 
-  function projectiles(c, game, time) {
+  function projectiles(c, game, time, remote) {
     const color = game.art.color;
+    if (game.tether) lightningChain(c, game, time, remote);
+    if (game.kind === 'thunder' && game.spell) {
+      thunderBeam(c, game.spell, 1 - game.spell.tick / game.art.windup, true, remote);
+    }
     for (const s of game.shots) {
       const x = X(s.x), y = Y(s.z, AIM), a = Math.atan2(s.az * SZ, s.ax * SX);
       if (game.kind === 'sword') {
@@ -911,10 +1023,6 @@ globalThis.YunView = (() => {
         c.fillRect(-14, -7, 26, 14);
         path(c, [9,0,-10,0,-6,4,-6,-4,4,-4,4,4,0,4,0,-4], '#e13611', 2);
         c.restore();
-      } else {
-        glow(c, x, y, '#aa79ff', 27);
-        lightning(c, x - 58 * Math.cos(a), y - 58 * Math.sin(a), x, y, color, time * 23);
-        ring(c, x, y, 6, 6, '#fffcff', color);
       }
     }
     for (const o of game.orbit) {
@@ -955,16 +1063,26 @@ globalThis.YunView = (() => {
           : titles[game.stage].above + (game.online ? 30 : 0) + 42;
         const text = heal ? '+' + f.gain : hurt ? (f.reflected ? '反伤 −' : '−') + f.damage : f.damage;
         const tone = heal ? '#8bffbd' : hurt ? '#ff8765' : f.crit ? gold : '#fffdee';
-        label(c, text, x + f.offset, y - h - Math.sqrt(u) * 39, tone, f.crit || heal || hurt ? 28 : 19);
+        if (f.thunder) {
+          const pop = reduced.matches ? 0 : 15 * (1 - Math.min(1, u * 4));
+          label(c, text, x + f.offset, Math.max(64, y - h - 27 - Math.sqrt(u) * 56), f.crit ? gold : '#f6e5ff', (f.thunder === 2 ? 51 : 32) + pop);
+        } else label(c, text, x + f.offset, y - h - Math.sqrt(u) * 39, tone, f.crit || heal || hurt ? 28 : 19);
       } else if (a === 'rage') {
         const top = y - bodyHeight('boss', game.stage) * SY - 60;
         label(c, '回天 +' + f.gain, x, (top < 60 ? y + 58 : top) - (reduced.matches ? 0 : u * 32), '#9affcb', 30);
+      } else if (a === 'beam') {
+        thunderBeam(c, f, u, false, f.remote);
       } else if (a === 'arc') {
-        lightning(c, x, y - 22, X(f.tx), Y(f.tz) - 22, thunder, Math.floor(u * 3));
+        lightning(c, x, y - 22, X(f.tx), Y(f.tz) - 22, f.secondary ? wind : thunder, Math.floor(u * 3));
+      } else if (a === 'bolt' && f.main) {
+        skyBolt(c, x, y, f, u);
       } else if (a === 'bolt' || a === 'strike') {
         const tone = a === 'bolt' ? thunder : f.zone ? amber : danger;
         lightning(c, x + 8, y - 320, x, y - 8, tone, Math.floor(u * 5));
         glow(c, x, y - 5, tone, 64, 40);
+        if (f.judgment) {
+          ring(c, x, y, 24 + u * 40, 10 + u * 18, null, f.back ? gold : thunder, 3);
+        }
         if (a === 'strike') circle(c, f, f.radius, f.zone ? '#ffad326b' : '#ff64396b', '#ffd08a');
       } else if (a === 'dash') {
         const length = Math.min(u * 2, 1) * 4;
@@ -978,7 +1096,7 @@ globalThis.YunView = (() => {
           path(c, [x+dx*u,y-20+dy*u, x+dx*(u+.14),y-20+dy*(u+.14)], i%2 ? '#ffae55' : '#fff2b5', 3);
         }
       } else {
-        const tone = a === 'seal' ? gold : a === 'storm' ? thunder : a === 'blast' || a === 'burn' ? '#ff9634' : color;
+        const tone = a === 'seal' ? gold : a === 'blast' || a === 'burn' ? '#ff9634' : color;
         const r = (f.radius || 4) * Math.sqrt(u) * (a === 'seal' ? 4 : 1);
         circle(c, f, r, tone + '39', tone, 5 - u * 4);
         circle(c, f, r * .88, null, '#fff4c0', 1.5);
@@ -1059,15 +1177,20 @@ globalThis.YunView = (() => {
     }
 
     notify(type, data, game, remote = false) {
+      if (type === 'cast' && data.kind === 'thunder') return;
       if (type === 'invoke' || type === 'smite') {
         const life = type === 'invoke' ? .5 : data.kind === 'sword' && data.last ? .93 : YunTrial.arts[data.kind].pulse;
         this.rites.push({ ...data, type, life, start: game.time, remote });
       } else if (duration[type]) {
-        this.fx.push({ ...data, type, life: duration[type], start: game.time, offset: Math.random() * 28 - 14 });
+        const life = data.main ? (data.divine ? .58 : .27) : data.thunder === 2 ? .78 : duration[type];
+        this.fx.push({ ...data, type, life, remote, start: game.time, offset: Math.random() * 28 - 14 });
       }
       if (remote || reduced.matches) return;
+      if (type === 'bolt' && data.main) {
+        this.shake = Math.max(this.shake, game.time + (data.divine ? .46 : .115));
+      }
       const finish = type === 'smite' && data.stage >= 4 && data.last;
-      const impact = finish || (type === 'smite' && data.kind === 'sword');
+      const impact = finish || type === 'beam' || (type === 'smite' && data.kind === 'sword');
       if (impact || type === 'hurt' || type === 'cast' || type === 'seal') {
         this.shake = Math.max(this.shake, game.time + (finish ? .45 : impact ? .36 : .23));
       }
@@ -1127,7 +1250,15 @@ globalThis.YunView = (() => {
         c.globalAlpha = 1;
       }
       if (!ready && !game.rise && p.hp && p.invul > 0 && !p.ward) ring(c, X(p.x), Y(p.z, .9), 43, 49, game.art.color + '29', '#ffedbbaa');
-      for (const h of game.heroes) if (!h.gone && h.player.hp) projectiles(c, h, t);
+      for (const h of game.heroes) if (!h.gone && h.player.hp) projectiles(c, h, t, h.player !== p);
+      if (p.surge > 0 && p.hp) {
+        const angle = reduced.matches ? 0 : t * 5;
+        circle(c, p, 1.44, null, gold, 4, angle, TAU * p.surge / 2);
+        for (let i = 0; i < 3; i++) {
+          const a = angle + TAU * i / 3;
+          lightning(c, X(p.x) + Math.cos(a) * 56, Y(p.z) + Math.sin(a) * 29, X(p.x), Y(p.z, 1), thunder, Math.floor(t * 13));
+        }
+      }
       this.fx = this.fx.filter(f => t - f.start < f.life);
       bursts(c, this.fx, t, game);
       enemyMarks(c, game, t);

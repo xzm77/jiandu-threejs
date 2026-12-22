@@ -40,13 +40,46 @@ test('手机横置前后的同一擂台位置映射到相同的瞄准方向', ()
   assert.deepEqual(aim(800, 360, 200, 270, false), aim(360, 800, 90, 200, true));
 });
 
+function testView() {
+  const view = Object.assign(Object.create(YunView.prototype), {
+    el: { style: {} }, ground: context(), effects: context(), gl: { render() {} },
+    scene: new THREE.Scene(), pool: {}, bodies: new Map()
+  });
+  view.reset();
+  return view;
+}
+
+test('持续雷链与雷光波：空瞄、串敌、聚气、贯穿、余光消退和减少动态效果', () => {
+  const view = testView();
+  const run = new YunTrial.Trial('thunder', { notify(type, data) { view.notify(type, data, run); } });
+  run.beginWave(2);
+  for (const z of [5, 8, 12]) run.spawn('brute', { x: 0, z });
+  for (let i = 0; i < 45; i++) {
+    run.time += 1 / 60;
+    const aim = { fire: i < 11, aimX: 0, aimZ: i ? 5 : -5, cast: i === 2 };
+    run.act(1 / 60, aim);
+    view.draw(run, aim, false);
+    view.effects.balanced();
+    if (!i) assert.deepEqual(run.tether, []);
+    if (i === 1) assert.equal(run.tether.length, 3);
+    if (i === 5) assert.ok(run.spell && !view.el.style.transform);
+    if (i === 10) {
+      assert.ok(view.fx.some(f => f.type === 'beam'));
+      assert.ok(view.el.style.transform);
+      motion.matches = true;
+      view.draw(run, aim, false);
+      view.effects.balanced();
+      assert.equal(view.el.style.transform, '');
+      motion.matches = false;
+    }
+  }
+  assert.equal(run.tether, null);
+  assert.ok(!view.fx.some(f => f.type === 'beam'));
+});
+
 for (const kind of Object.keys(YunTrial.arts)) {
   test(`${YunTrial.arts[kind].name}：七境称号与模型、双帝护体与反伤、封路雷、金光与五式神通的绘制参数`, () => {
-    const view = Object.assign(Object.create(YunView.prototype), {
-      el: { style: {} }, ground: context(), effects: context(), gl: { render() {} },
-      scene: new THREE.Scene(), pool: {}, bodies: new Map()
-    });
-    view.reset();
+    const view = testView();
     const run = new YunTrial.Trial(kind, { notify(type, data) { view.notify(type, data, run); } });
     function draw() {
       view.ground.labels.clear();
@@ -125,12 +158,12 @@ for (const kind of Object.keys(YunTrial.arts)) {
           if (i === 29) {
             draw();
             assert.ok(view.rites.some(f => f.type === 'smite' && f.kind === kind && f.index === 0));
-            assert.equal(!!view.el.style.transform, kind === 'sword');
+            assert.equal(!!view.el.style.transform, kind !== 'fire');
           }
         }
         draw();
         assert.ok(view.rites.some(f => f.last && f.stage === stage && f.index === skill.hits - 1));
-        assert.equal(!!view.el.style.transform, stage >= 4 || kind === 'sword');
+        assert.equal(!!view.el.style.transform, stage >= 4 || kind !== 'fire');
         motion.matches = true;
         draw();
         assert.equal(view.el.style.transform, '');

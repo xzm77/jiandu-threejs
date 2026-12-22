@@ -44,17 +44,17 @@ globalThis.YunTrial = (() => {
         { name: '仙篆归一', hits: 11, guide: '十一轮聚妖，末击双倍引爆，焚尽全场妖弹。' }
       ],
       power: 41, interval: .38, speed: 19 },
-    thunder: { name: '雷修', path: '紫霄', color: '#c8adff', innate: 'chain',
-      pages: ['charge', 'peal', 'chain', 'blast'],
-      shot: '雷矢命中，连锁传导', spell: '九霄雷狱', guide: '随身降下七轮雷暴，短暂定住小妖。',
-      pulse: .3, forms: [
-        { name: '太霄天罚', hits: 6, radius: 3.2, guide: '六轮追击五敌，优先守关者，末轮双倍。' },
-        { name: '紫电护元', hits: 8, radius: 4.2, guide: '八轮追雷，随身清弹，末轮双倍。' },
-        { name: '万雷朝宗', hits: 12, radius: 5.6, guide: '扩大雷圈，十二轮追雷清弹，末轮双倍。' },
-        { name: '劫雷天引', hits: 14, radius: 6.4, guide: '十四轮追雷，末轮双倍并震散全场妖弹。' },
-        { name: '神霄灭世', hits: 16, radius: 7.2, guide: '十六轮追击七敌，末轮双倍并震散全场妖弹。' }
+    thunder: { name: '雷修', path: '紫霄天罚道', color: '#c8adff', innate: 'chain',
+      pages: ['charge', 'converge', 'chain', 'peal'],
+      shot: '长按雷链叠印，三印落雷', spell: '紫霄雷光波', guide: '锁定出手方向，聚气 0.15 秒后贯穿至场边，波心伤害 ×1.5，震散沿途妖弹。雷涌 2 秒内雷链主击必落雷，神通增伤 30%。',
+      pulse: .65, forms: [
+        { name: '太霄天罚', hits: 1, power: 1365, radius: 3.2, guide: '蓄势半秒，五雷齐落，主雷优先重击守关者。' },
+        { name: '紫电护元', hits: 1, power: 1755, radius: 4.2, guide: '五雷齐落，震散身边妖弹。' },
+        { name: '万雷朝宗', hits: 1, power: 2535, radius: 5.6, guide: '强化主雷，扩大护体雷圈，可连施两次。' },
+        { name: '劫雷天引', hits: 1, power: 2925, radius: 6.4, guide: '五雷重击，震散全场妖弹。' },
+        { name: '神霄灭世', hits: 1, power: 3315, radius: 7.2, guide: '七雷齐落，震散全场妖弹。' }
       ],
-      power: 27, interval: .26, speed: 31 }
+      power: 27, interval: .26, windup: .15 }
   };
 
   const books = {
@@ -66,8 +66,9 @@ globalThis.YunTrial = (() => {
     rain:   { name: '剑潮诀', cap: 3, text: '万剑归宗每重多射两轮贯穿剑雨。' },
     ward:   { name: '金身符', cap: 3, text: '施放焚天印时免伤 1.5 秒，每升一重延长 0.5 秒。' },
     glyph:  { name: '叠焰符', cap: 3, text: '火符叠印，每重提升主攻和溅射威力 65%。' },
-    charge: { name: '蓄雷印', cap: 3, text: '雷矢每命中三次引落怒雷，每重追加 225% 主攻伤害。' },
-    peal:   { name: '震霄诀', cap: 3, text: '每重让九霄雷狱和职业神通各追加一轮。' },
+    charge: { name: '蓄雷印', cap: 3, text: '三印天罚的额外伤害由 150% 提至 225% / 450% / 675%。连锁目标减半。' },
+    converge: { name: '万雷归一', cap: 3, text: '主目标引爆时，每道未传出的雷电追加伤害由落雷基础威力的 15% 提至 20% / 25% / 30%。' },
+    peal:   { name: '震霄诀', cap: 3, text: '每重提升雷光波 100 点基础威力，波心提升 150 点，神通主雷提升 195 点。' },
     frost:  { name: '寒玉诀', cap: 2, text: '命中减速 25%，持续 1.6 秒。对首领效果减半。' },
     power:  { name: '破军', cap: 5, text: '全部伤害加成 +25%。' },
     haste:  { name: '疾风诀', cap: 4, text: '主攻射速加成 +24%。' },
@@ -85,7 +86,7 @@ globalThis.YunTrial = (() => {
     { a: 'wheel', b: 'frost', name: '霜华阵', text: '游剑伤害翻倍，范围扩大' },
     { a: 'ward', b: 'body', name: '金刚法身', text: '施放神通也能触发金身符' },
     { a: 'glyph', b: 'haste', name: '逐魂焰', text: '焚天印每轮追随阵中最近的敌人' },
-    { a: 'peal', b: 'echo', name: '护体雷池', text: '九霄雷狱每轮震散近身妖弹' }
+    { a: 'peal', b: 'echo', name: '护体雷池', text: '雷涌期间持续震散近身妖弹' }
   ];
   const bondsFor = kind => {
     const pages = pagesFor(kind);
@@ -114,7 +115,7 @@ globalThis.YunTrial = (() => {
       this.arena = arena || this;
       this.kind = kind;
       this.art = arts[kind];
-      this.slain = this.dealt = this.recoilAt = this.charges = 0;
+      this.slain = this.dealt = this.recoilAt = 0;
       this.rerolls = 2;
       this.ranks = Object.fromEntries(Object.keys(books).map(k => [k, k === this.art.innate ? 1 : 0]));
       this.choices = [];
@@ -122,7 +123,7 @@ globalThis.YunTrial = (() => {
         dash: 0, dashCd: 0, spellCd: 0, divineCd: 0, divineSpent: 0, invul: 0, ward: 0, fireCd: 0, attack: 0, hit: 0, moving: false };
       this.shots = [];
       this.orbit = [];
-      this.spell = this.divine = null;
+      this.tether = this.spell = this.divine = null;
       this.slices = new WeakMap();
     }
 
@@ -186,12 +187,12 @@ globalThis.YunTrial = (() => {
     }
 
     restore() {
+      if (this.kind === 'thunder') this.player.surge = 0;
       const maxHp = 110 + this.ranks.body * 25 + (this.arena.stage >= 1 ? 40 : 0);
-      this.charges = 0;
       Object.assign(this.player, { hp: maxHp, maxHp, invul: 1.25, ward: 0, hit: 0, dash: 0, attack: 0,
         dashCd: 0, spellCd: 0, divineCd: 0, divineSpent: 0, fireCd: 0, moving: false });
       this.shots.length = this.orbit.length = 0;
-      this.spell = this.divine = null;
+      this.tether = this.spell = this.divine = null;
     }
 
     hurt(value, reflected = false) {
@@ -210,7 +211,7 @@ globalThis.YunTrial = (() => {
       if (!p.hp) this.arena.down(this);
     }
 
-    hit(e, base, reflectable = true) {
+    hit(e, base, reflectable = true, thunder) {
       const arena = this.arena;
       if (!this.player.hp || e.hp <= 0 || e.spawn > 0 || e.shield > 0 || arena.state !== 'fight') return;
       const crit = arena.random() < .05 + .16 * this.ranks.crit;
@@ -225,12 +226,13 @@ globalThis.YunTrial = (() => {
         e.frost = Math.max(this.ranks.frost, e.frozen > 0 ? e.frost : 0);
         e.frozen = 1.6;
       }
-      this.notify('hit', { x: e.x, z: e.z, damage, crit, kind: e.kind });
+      this.notify('hit', { x: e.x, z: e.z, damage, crit, kind: e.kind, thunder });
       if (floor && e.hp === floor) arena.enrage(e);
       if (e.hp > 0) {
         if (rebound) this.hurt(damage * .25, true);
         return;
       }
+      if (e.marks) e.marks = null;
       this.slain++;
       arena.kills++;
       this.notify('kill', e);
@@ -250,10 +252,102 @@ globalThis.YunTrial = (() => {
       }
     }
 
+    marksOn(e) {
+      const mark = e.marks?.[this.me ?? this.id ?? 0];
+      return mark && mark.until > this.arena.time ? mark.count : 0;
+    }
+
+    addMark(e, secondary, surge = false) {
+      const count = surge ? 3 : Math.min(this.marksOn(e) + 1, secondary ? 2 : 3);
+      e.marks ||= {};
+      const owner = this.id ?? 0;
+      if (count === 3) delete e.marks[owner];
+      else e.marks[owner] = { count, until: this.arena.time + 5 };
+      return count === 3;
+    }
+
+    conductor(from, touched, range) {
+      let target, best = -1;
+      for (const e of this.arena.enemies) {
+        if (e.hp <= 0 || e.spawn > 0 || e.shield > 0 || touched.includes(e)) continue;
+        const d = dist(from, e);
+        if (d > range) continue;
+        const marks = this.marksOn(e);
+        if (marks > best || (marks === best && d < dist(from, target))) {
+          target = e;
+          best = marks;
+        }
+      }
+      return target;
+    }
+
+    traceChain(aim) {
+      const p = this.player;
+      let first, best = Infinity;
+      for (const e of this.arena.enemies) {
+        if (e.hp <= 0 || e.spawn > 0 || e.shield > 0) continue;
+        const x = e.x - p.x, z = e.z - p.z, forward = x * p.ax + z * p.az;
+        const side = Math.abs(x * p.az - z * p.ax);
+        if (forward < 0 || side > e.r + forward * .55) continue;
+        // 同一方向上有多个目标时，允许把准星移到后排点名。
+        const score = side + Math.abs(forward - aim) * .18;
+        if (score < best) { first = e; best = score; }
+      }
+      if (!first) return [];
+      const touched = [first];
+      while (touched.length < this.ranks.chain + 2) {
+        const next = this.conductor(touched.at(-1), touched, 8);
+        if (!next) break;
+        touched.push(next);
+      }
+      return touched;
+    }
+
+    discharge() {
+      const { chain, charge, converge } = this.ranks, { tether, reflectable } = this;
+      const strikes = [], unused = chain + 2 - tether.length;
+      // 金丹前用轻击铺印，三印和雷涌仍按完整威力结算，避免连带削弱天罚与回流。
+      const { stage } = this.arena;
+      const linkPower = stage === 0 ? 5 : stage === 1 ? 8 : this.art.power;
+      for (const [i, e] of tether.entries()) {
+        if (!this.player.hp) return;
+        const triggered = this.addMark(e, false, !i && this.player.surge > 0);
+        let scale = i ? .8 : 1;
+        if (triggered) {
+          const back = i ? 0 : unused;
+          scale += (charge ? 2.25 * charge : 1.5) * (i ? .5 : 1) + back * (15 + 5 * converge) / 100;
+          this.notify('bolt', { x: e.x, z: e.z, judgment: true, main: !i, back });
+          strikes.push(e);
+        }
+        this.hit(e, (triggered ? this.art.power : linkPower) * scale, reflectable, triggered && !i ? 1 : undefined);
+        // 被秒杀的目标下一帧已不在链上，保留一次短暂的电痕。
+        if (!e.hp) {
+          const from = i ? tether[i - 1] : this.player;
+          this.notify('arc', { x: from.x, z: from.z, tx: e.x, tz: e.z });
+        }
+        if (stage >= 2 && !i && !triggered && !e.hp && e.kind !== 'boss') {
+          this.notify('bolt', { x: e.x, z: e.z, judgment: true, main: true });
+          strikes.push(e);
+        }
+      }
+      // 余弧共享去重表，只铺印，不加入持续雷链或再次放电。
+      if (!strikes.length) return;
+      const touched = tether.slice();
+      let budget = 4;
+      for (const from of strikes) {
+        if (!budget || !this.player.hp) break;
+        const next = this.conductor(from, touched, 6);
+        if (!next) continue;
+        budget--;
+        touched.push(next);
+        this.notify('arc', { x: from.x, z: from.z, tx: next.x, tz: next.z, secondary: true });
+        this.addMark(next, true);
+        this.hit(next, linkPower, reflectable);
+      }
+    }
+
     impact(s, first) {
-      const charged = this.ranks.charge && !first.shield && ++this.charges % 3 === 0;
-      if (charged) this.notify('bolt', { x: first.x, z: first.z });
-      this.hit(first, s.power * (charged ? 1 + 2.25 * this.ranks.charge : 1), s.reflectable);
+      this.hit(first, s.power, s.reflectable);
       if (s.ultimate || !this.player.hp) return;
       const { chain, blast } = this.ranks;
       if (blast) this.blast(first, s.power, s.reflectable);
@@ -302,26 +396,57 @@ globalThis.YunTrial = (() => {
       const p = this.player;
       p.spellCd = this.spellTime;
       this.protect(.38, true);
+      if (this.kind === 'thunder') {
+        const aim = Math.hypot(aimX, aimZ);
+        const ax = aim > .03 ? aimX / aim : p.ax, az = aim > .03 ? aimZ / aim : p.az;
+        // 以出手点和朝向求射线与擂台的交点，聚气时走位、转向都不改变这条线。
+        const dot = p.x * ax + p.z * az;
+        const length = Math.sqrt(RADIUS ** 2 - p.x ** 2 - p.z ** 2 + dot ** 2) - dot;
+        this.spell = { x: p.x, z: p.z, ax, az, length, radius: 2.1, core: .75,
+          tick: this.art.windup, left: 1, reflectable: this.reflectable };
+        p.surge = 2;
+        p.attack = 1;
+        this.notify('cast', { x: p.x, z: p.z, kind: this.kind });
+        return;
+      }
       this.arena.darts = this.arena.darts.filter(d => dist(d, p) > 5);
       const fire = this.kind === 'fire';
       const center = fire ? bound({ x: p.x + aimX, z: p.z + aimZ }, RADIUS - 1) : { x: p.x, z: p.z };
       this.spell = { ...center, radius: fire ? 4.6 : 9.5, tick: 0, reflectable: this.reflectable,
-        left: { sword: 6 + 2 * this.ranks.rain, fire: 8, thunder: 7 + this.ranks.peal }[this.kind] };
+        left: fire ? 8 : 6 + 2 * this.ranks.rain };
       this.notify('cast', { x: p.x, z: p.z });
+    }
+
+    thunderWave(s) {
+      const { x, z, ax, az, length, radius, core } = s;
+      const offset = pos => {
+        const dx = pos.x - x, dz = pos.z - z, forward = dx * ax + dz * az;
+        return forward < 0 || forward > length ? Infinity : Math.abs(dx * az - dz * ax);
+      };
+      this.notify('beam', { x, z, ax, az, length, radius, core });
+      this.arena.darts = this.arena.darts.filter(d => offset(d) > radius + .22);
+      const power = 600 + 100 * this.ranks.peal;
+      for (const e of this.arena.enemies) {
+        if (!this.player.hp) break;
+        if (e.hp <= 0 || e.spawn > 0 || e.shield > 0) continue;
+        const side = offset(e);
+        if (side > radius + e.r) continue;
+        const center = side <= core + e.r;
+        if (e.kind !== 'boss') e.stun = Math.max(e.stun, .8);
+        this.hit(e, power * (center ? 1.5 : 1), s.reflectable, center && e.kind === 'boss' ? 2 : 1);
+      }
     }
 
     channel(dt) {
       const s = this.spell;
-      if (!s || (s.tick -= dt) > 0) return;
+      if (!s || (s.tick -= dt) > 1e-9) return;
       if (this.kind === 'sword') {
         this.shoot(true, s.reflectable);
         s.tick += .16;
+      } else if (this.kind === 'thunder') {
+        this.thunderWave(s);
       } else {
-        const thunder = this.kind === 'thunder';
-        if (thunder) {
-          s.x = this.player.x; s.z = this.player.z;
-          if (this.ranks.peal && this.ranks.echo) this.arena.darts = this.arena.darts.filter(d => dist(d, s) > 4);
-        } else if (this.ranks.glyph && this.ranks.haste) {
+        if (this.ranks.glyph && this.ranks.haste) {
           let target, range = Infinity;
           for (const e of this.arena.enemies) {
             if (e.hp <= 0 || e.spawn > 0 || e.shield) continue;
@@ -330,14 +455,10 @@ globalThis.YunTrial = (() => {
           }
           if (target) { s.x = target.x; s.z = target.z; }
         }
-        this.notify(thunder ? 'storm' : 'burn', { x: s.x, z: s.z, radius: s.radius });
+        this.notify('burn', { x: s.x, z: s.z, radius: s.radius });
         for (const e of this.arena.enemies) {
           if (dist(e, s) > s.radius + e.r || e.spawn > 0 || e.hp <= 0) continue;
-          if (thunder) {
-            this.notify('bolt', { x: e.x, z: e.z });
-            if (e.kind !== 'boss' && !e.shield) e.stun = .5;
-          }
-          this.hit(e, thunder ? 82 : 50, s.reflectable);
+          this.hit(e, 50, s.reflectable);
         }
         s.tick += .38;
       }
@@ -354,7 +475,7 @@ globalThis.YunTrial = (() => {
       const form = this.art.forms[stage - 2];
       const center = kind === 'thunder' ? { x: p.x, z: p.z } : { x: 0, z: 0 };
       const radius = kind === 'sword' ? 8.5 : kind === 'fire' ? RADIUS : form.radius;
-      this.divine = { ...center, radius, tick: .5, left: form.hits + this.ranks.peal, index: 0, reflectable: this.reflectable };
+      this.divine = { ...center, radius, tick: .5, left: form.hits, index: 0, reflectable: this.reflectable, surge: p.surge > 0 };
       this.notify('invoke', { kind, stage, ...center, radius, index: 0 });
     }
 
@@ -407,9 +528,12 @@ globalThis.YunTrial = (() => {
         }
       } else {
         if (stage >= 3) arena.darts = arena.darts.filter(d => dist(d, s) > s.radius);
-        for (const e of this.divineTargets().slice(0, stage >= 6 ? 7 : 5)) {
-          this.notify('bolt', { x: e.x, z: e.z });
-          this.hit(e, s.left === 1 ? 390 : 195, s.reflectable);
+        const power = (this.art.forms[stage - 2].power + 195 * this.ranks.peal) * (s.surge ? 1.3 : 1);
+        const targets = this.divineTargets().slice(0, stage >= 6 ? 7 : 5);
+        for (const [i, e] of targets.entries()) {
+          if (!this.player.hp) break;
+          this.notify('bolt', { x: e.x, z: e.z, main: i === 0, divine: true, surge: s.surge });
+          this.hit(e, power * (i ? .65 : 1), s.reflectable, i ? 1 : 2);
         }
       }
       s.tick += this.art.pulse;
@@ -420,6 +544,10 @@ globalThis.YunTrial = (() => {
     act(dt, { mx = 0, mz = 0, aimX, aimZ, fire, dash, cast, divine }) {
       const p = this.player;
       for (const k of ['dash', 'dashCd', 'spellCd', 'divineCd', 'invul', 'ward', 'fireCd']) p[k] = countdown(p[k], dt);
+      if (p.surge > 0) {
+        p.surge = countdown(p.surge, dt);
+        if (this.ranks.peal && this.ranks.echo) this.arena.darts = this.arena.darts.filter(d => dist(d, p) > 4);
+      }
       if (p.divineSpent && p.divineCd <= 1e-9) p.divineCd = --p.divineSpent ? this.divineTime : 0;
       p.attack = Math.max(0, p.attack - dt * 6);
       p.hit = Math.max(0, p.hit - dt * 4);
@@ -443,8 +571,15 @@ globalThis.YunTrial = (() => {
       const casting = cast && !p.spellCd;
       if (casting) this.cast(aim ? aimX : p.ax * 7, aim ? aimZ : p.az * 7);
       if (divine) this.invoke();
+      if (this.kind === 'thunder') {
+        if (fire && !this.tether) this.notify('shoot', { ultimate: false });
+        if (fire) p.attack = 1;
+        this.tether = fire ? this.traceChain(aim || 0) : null;
+        fire = !!this.tether?.length;
+      }
       if (fire && !p.fireCd) {
-        this.shoot();
+        if (this.tether) this.discharge();
+        else this.shoot();
         p.fireCd = this.art.interval / (1 + this.ranks.haste * .24);
       }
       this.channel(dt);
@@ -548,7 +683,7 @@ globalThis.YunTrial = (() => {
       if (this.heroes.every(h => !h.choices.length)) this.state = 'fight';
     }
 
-    down() { this.state = 'lost'; }
+    down() { this.tether = null; this.state = 'lost'; }
 
     nearest(pos, pickup = false) {
       let target, best = Infinity;
@@ -598,6 +733,7 @@ globalThis.YunTrial = (() => {
     }
 
     enrage(e) {
+      if (e.marks) e.marks = null;
       const gain = Math.round(e.maxHp * .3);
       e.hp += gain;
       e.rage = true;
@@ -955,7 +1091,7 @@ globalThis.YunTrial = (() => {
     input.aimX = target.x - p.x;
     input.aimZ = target.z - p.z;
     input.fire = true;
-    input.cast = !p.spellCd && !run.spell && range < 9;
+    input.cast = !p.spellCd && !run.spell && (run.kind === 'thunder' || range < 9);
     const canStrike = run.boss ? run.bosses.some(e => e.hp > 0 && !run.phaseOf(e)) : count >= 4;
     input.divine = canStrike && !run.divine && p.divineSpent < divineLimit(run.stage);
   }

@@ -111,25 +111,217 @@ test('金身符免伤有时限，长生诀使神通也能护身，逐魂焰随�
   assert.equal(p.ward, 0);
 });
 
-test('雷矢第三击落雷，震霄诀同时延长绝技和神通，护体雷池连续清弹', () => {
+function holdChain(run, target, frames) {
+  const p = run.player;
+  for (let i = 0; i < frames; i++) run.act(dt, { fire: true, aimX: target.x - p.x, aimZ: target.z - p.z });
+}
+
+test('炼气雷链前两击给三只小妖叠印，第三击击杀，余弧只轻伤下一只', () => {
+  const run = new Trial('thunder', { random: () => .5 });
+  run.beginWave(0);
+  const pack = [4, 6, 8, 10].map(x => run.spawn('imp', { x, z: 0 }));
+  holdChain(run, pack[0], 1);
+  assert.deepEqual(pack.map(e => e.hp), [16, 17, 17, 21]);
+  assert.deepEqual(pack.map(e => run.marksOn(e)), [1, 1, 1, 0]);
+  holdChain(run, pack[0], 16);
+  assert.deepEqual(pack.map(e => e.hp), [11, 13, 13, 21]);
+  assert.deepEqual(pack.map(e => run.marksOn(e)), [2, 2, 2, 0]);
+  holdChain(run, pack[0], 16);
+  assert.deepEqual(pack.map(e => e.hp), [0, 0, 0, 16]);
+  assert.deepEqual(pack.map(e => run.marksOn(e)), [0, 0, 0, 1]);
+});
+
+test('炼气、筑基轻击威力不同，孤敌三印落雷和两道回流不减伤', () => {
+  for (const [stage, power] of [[0, 5], [1, 8]]) {
+    const run = new Trial('thunder', { random: () => .5 });
+    run.beginWave(stage);
+    run.beginTrial();
+    run.boss.spawn = 0;
+    holdChain(run, run.boss, 17);
+    assert.equal(run.dealt, power * 2);
+    assert.equal(run.marksOn(run.boss), 2);
+    holdChain(run, run.boss, 16);
+    assert.equal(run.dealt, power * 2 + 76);
+    assert.equal(run.marksOn(run.boss), 0);
+  }
+});
+
+test('长按雷链立即串联三敌，转向、松手和重新按下都不能偷跑下一次伤害', () => {
+  const run = new Trial('thunder', { random: () => .5 });
+  run.beginWave(2);
+  const [a, b, c, d, left] = [[4,0], [10,1], [11,6], [10,10], [-6,0]].map(([x,z]) => run.spawn('brute', { x, z }));
+  holdChain(run, a, 1);
+  assert.deepEqual(run.tether, [a, b, c]);
+  assert.deepEqual([a,b,c,d,left].map(e => run.marksOn(e)), [1,1,1,0,0]);
+  const damage = run.dealt;
+  holdChain(run, left, 1);
+  assert.deepEqual(run.tether, [left]);
+  run.act(dt, {});
+  assert.equal(run.tether, null);
+  holdChain(run, a, 13);
+  assert.equal(run.dealt, damage);
+  holdChain(run, a, 1);
+  assert.equal(run.dealt, damage * 2);
+  assert.equal(run.shots.length, 0);
+  for (let i = 0; i < 60; i++) run.act(dt, {});
+  assert.equal(run.dealt, damage * 2);
+  assert.equal(run.tether, null);
+});
+
+test('雷链空瞄不消耗攻速，跳过未现身和无敌目标，炼气补刀换敌不引雷，疾风诀加快放电', () => {
+  let bolts = 0;
+  const run = new Trial('thunder', { random: () => .5, notify(type) { if (type === 'bolt') bolts++; } });
+  run.beginWave(0);
+  run.ranks.haste = 4;
+  const a = run.spawn('imp', { x: 5, z: 0 }), b = run.spawn('brute', { x: 9, z: 0 });
+  a.hp = 5;
+  a.shield = b.spawn = 1;
+  holdChain(run, a, 1);
+  assert.deepEqual(run.tether, []);
+  assert.equal(run.player.fireCd, 0);
+  a.shield = b.spawn = 0;
+  holdChain(run, a, 1);
+  assert.equal(a.hp, 0);
+  assert.equal(bolts, 0);
+  holdChain(run, a, 7);
+  assert.deepEqual(run.tether, [b]);
+  assert.equal(run.marksOn(b), 1);
+  holdChain(run, a, 1);
+  assert.equal(run.marksOn(b), 2);
+});
+
+test('雷光波聚气九帧锁定斜向直线，贯穿远近敌人，波心增伤，只清路径中的妖弹', () => {
+  const events = [], run = thunderTrial(events);
+  Object.assign(run.player, { x: -6, z: -8 });
+  const pos = (along, side) => ({ x: -6 + .6 * along - .8 * side, z: -8 + .8 * along + .6 * side });
+  const [near, far, edge, outside, behind, shield, spawn] = [[3,0],[23,0],[10,2.3],[8,3.5],[-2,0],[7,0],[17,0]]
+    .map(([along, side]) => Object.assign(run.spawn('brute', pos(along, side)), { hp: 10000 }));
+  shield.shield = spawn.spawn = 1;
+  run.darts = [pos(17,0), pos(10,3), pos(-2,0)];
+  run.act(dt, { cast: true, aimX: 3, aimZ: 4 });
+  for (let i = 0; i < 7; i++) run.act(dt, { mx: 1, aimX: -1, aimZ: 0 });
+  assert.equal(run.dealt, 0);
+  run.act(dt, {});
+  assert.equal(run.spell, null);
+  assert.deepEqual(events.find(e => e.type === 'beam').data, { x: -6, z: -8, ax: .6, az: .8, length: 26, radius: 2.1, core: .75 });
+  assert.deepEqual([near,far,edge,outside,behind,shield,spawn].map(e => 10000 - e.hp),
+    [900,900,600,0,0,0,0].map(n => Math.round(n * run.damage)));
+  assert.ok(near.stun && far.stun && edge.stun && !outside.stun && !behind.stun);
+  assert.deepEqual(run.darts, [pos(10,3), pos(-2,0)]);
+  for (let i = 0; i < 30; i++) run.act(dt, { cast: true });
+  assert.equal(events.filter(e => e.type === 'beam').length, 1);
+  assert.equal(events.filter(e => e.type === 'hit').length, 3);
+});
+
+test('震霄诀强化雷光波和神通，雷涌期间护体雷池持续清弹', () => {
   const run = new Trial('thunder', { random: () => .5 });
   run.beginWave(2);
   const e = run.spawn('brute', { x: 9, z: 0 });
   e.hp = 10000;
   Object.assign(run.ranks, { charge: 1, peal: 2, echo: 1 });
-  for (let i = 0; i < 3; i++) run.impact({ power: 16 }, e);
-  assert.equal(10000 - e.hp, 20 + 20 + 65);
+  holdChain(run, e, 33);
+  assert.equal(10000 - e.hp, 34 + 34 + 120);
+  const beforeCast = e.hp;
   run.cast(0, 0);
-  assert.equal(run.spell.left, 9);
-  run.darts.push({ x: 3, z: 0 }, { x: 6, z: 0 });
-  run.channel(dt);
-  assert.equal(9895 - e.hp, Math.round(82 * run.damage));
-  assert.deepEqual(run.darts.map(d => d.x), [6]);
+  assert.equal(run.spell.left, 1);
+  run.darts.push({ x: 0, z: 3 }, { x: 0, z: 6 });
+  for (let i = 0; i < 9; i++) run.act(dt, {});
+  assert.equal(beforeCast - e.hp, Math.round((600 + 100 * 2) * 1.5 * run.damage));
+  assert.equal(run.spell, null);
+  run.darts.push({ x: 2, z: 0 });
+  run.act(dt, {});
+  assert.deepEqual(run.darts.map(d => d.z), [6]);
   run.invoke();
-  assert.equal(run.divine.left, 8);
+  assert.equal(run.divine.left, 1);
   const hp = e.hp;
-  for (let i = 0; i < 8; i++) run.smite(i ? .3 : .5);
-  assert.equal(hp - e.hp, 7 * Math.round(195 * run.damage) + Math.round(390 * run.damage));
+  run.smite(.49);
+  assert.equal(e.hp, hp);
+  run.smite(.01);
+  assert.equal(hp - e.hp, Math.round((1365 + 195 * 2) * 1.3 * run.damage));
+  assert.equal(run.divine, null);
+});
+
+function thunderTrial(events) {
+  const run = new Trial('thunder', { random: () => .5, notify: (type, data) => events.push({ type, data }) });
+  run.beginWave(2);
+  run.level = 12;
+  Object.assign(run.ranks, { charge: 2, chain: 3, converge: 3 });
+  return run;
+}
+
+test('雷涌按出手时刻强化雷链与神通，两秒后恢复三印，切境重置', () => {
+  const run = thunderTrial([]);
+  const boss = run.spawn('boss', { x: 11, z: 0 });
+  boss.spawn = 0;
+  run.act(dt, { cast: true, fire: true });
+  assert.equal(run.player.surge, 2);
+  assert.equal(run.dealt, 313);
+  assert.equal(run.marksOn(boss), 0);
+  for (let i = 0; i < 119; i++) run.act(dt, {});
+  run.invoke();
+  run.act(dt, {});
+  assert.equal(run.player.surge, 0);
+  run.smite(.5);
+  assert.equal(run.dealt, 313 + Math.round(900 * run.damage) + Math.round(1365 * 1.3 * run.damage));
+  holdChain(run, boss, 1);
+  assert.equal(run.marksOn(boss), 1);
+  run.cast(0, 0);
+  run.ascend();
+  assert.equal(run.player.surge, 0);
+  assert.equal(run.tether, null);
+  assert.equal(run.spell, null);
+});
+
+test('金丹雷链斩杀薄血目标引出一条余弧，不递归', () => {
+  const events = [], run = thunderTrial(events);
+  const line = Array.from({ length: 7 }, (_, i) => run.spawn('imp', { x: i, z: 3 }));
+  holdChain(run, line[0], 1);
+  assert.equal(events.filter(e => e.type === 'arc' && e.data.secondary).length, 1);
+  assert.equal(line[5].hp, 0);
+  assert.equal(line[6].hp, 41);
+});
+
+test('紫霄天罚道：孤敌三击，四道回流只结算一次，护盾不耗传导', () => {
+  const events = [], run = thunderTrial(events);
+  const boss = run.spawn('boss', { x: 0, z: 4 });
+  boss.spawn = 0;
+  const shield = run.spawn('imp', { x: 0, z: 3 });
+  shield.shield = 1;
+  holdChain(run, boss, 33);
+  assert.deepEqual(events.filter(e => e.type === 'hit').map(e => e.data.damage), [47, 47, 313]);
+  assert.equal(run.dealt, 407);
+  assert.equal(events.find(e => e.type === 'bolt').data.back, 4);
+  assert.equal(run.marksOn(boss), 0);
+});
+
+test('紫霄天罚道：五雷同落、四道余弧，不递归击中第十只', () => {
+  const events = [], run = thunderTrial(events);
+  const line = [0, 1, 2, 3, 4].map(i => run.spawn('brute', { x: i * 3 - 6, z: 0 }));
+  const outer = line.map(e => run.spawn('imp', { x: e.x, z: 5.5 }));
+  holdChain(run, line[0], 33);
+  assert.equal(run.dealt, 1244);
+  assert.equal(run.kills, 9);
+  assert.equal(outer[4].hp, 41);
+  assert.equal(events.filter(e => e.type === 'bolt').length, 5);
+  assert.equal(events.filter(e => e.type === 'arc' && e.data.secondary).length, 4);
+});
+
+test('紫霄天罚道：优先双印、余弧封顶、五秒过期，回天清印', () => {
+  const run = thunderTrial([]);
+  const a = run.spawn('brute', { x: 0, z: 0 });
+  const b = run.spawn('brute', { x: 1, z: 0 });
+  const c = run.spawn('boss', { x: 4, z: 0 });
+  c.spawn = 0;
+  run.addMark(c, false);
+  run.addMark(c, false);
+  assert.equal(run.addMark(c, true), false);
+  assert.equal(run.conductor(a, [a], 4.8), c);
+  run.time = 5;
+  assert.equal(run.marksOn(c), 0);
+  assert.equal(run.conductor(a, [a], 4.8), b);
+  run.addMark(c, false);
+  run.hit(c, c.hp);
+  assert.equal(run.marksOn(c), 0);
 });
 
 test('妖潮开场八只、加快增援且不超上限，后两境环雷留双缺口', () => {
@@ -570,7 +762,7 @@ test('封路雷选取前路空地，落地仅触发一次，残电会伤到后�
   assert.equal(strikes, zones.length);
 });
 
-for (const [kind, counts] of Object.entries({ sword: [1,2,3,4,5], fire: [3,5,7,9,11], thunder: [6,8,12,14,16] })) {
+for (const [kind, counts] of Object.entries({ sword: [1,2,3,4,5], fire: [3,5,7,9,11], thunder: [1,1,1,1,1] })) {
   test(`${arts[kind].name}金丹至飞升五式神通，末击清弹，不覆盖前一招或影响绝技`, () => {
     const events = [];
     const run = new Trial(kind, { random: () => .5, notify: (type, data) => events.push({ type, ...data }) });
@@ -612,6 +804,8 @@ for (const [kind, counts] of Object.entries({ sword: [1,2,3,4,5], fire: [3,5,7,9
         assert.equal(guard.x, 12);
       } else {
         assert.equal(events.filter(e => e.type === 'bolt').length, count * 2);
+        assert.equal(10000 - guard.hp, Math.round(run.art.forms[stage - 2].power * run.damage));
+        assert.equal(10000 - inner.hp, Math.round(run.art.forms[stage - 2].power * .65 * run.damage));
         assert.deepEqual(run.darts.map(d => d.x), [1,5,9].slice(stage - 2));
       }
       if (stage >= 5) assert.equal(run.darts.length, 0);
