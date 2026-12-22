@@ -6,7 +6,7 @@ const { runInNewContext } = require('node:vm');
 require('./trial.js');
 
 // 走 app.js 的事件监听和真实战斗帧，只替代页面、渲染和时钟。
-function play(touch, portrait = false) {
+function play(touch, portrait = false, entry = 'start') {
   const nodes = new Map(), abilities = ['attack', 'dash', 'spell', 'divine'];
   const viewport = { content: 'width=device-width, initial-scale=1' };
   const listen = { addEventListener(type, fn) { this[type] = fn; } };
@@ -14,9 +14,9 @@ function play(touch, portrait = false) {
     if (!nodes.has(id)) nodes.set(id, {
       ...listen, id, style: { setProperty() {} }, dataset: {}, children: [], firstElementChild: { style: {} },
       classList: { toggle() {}, remove() {}, add() {}, contains: name => name === 'ability' && abilities.includes(id) },
-      closest() { return abilities.includes(id) ? this : null; },
+      closest() { return abilities.includes(id) || id === 'practiceToggle' ? this : null; },
       querySelector: () => ({}), querySelectorAll: () => abilities.map(el),
-      setAttribute() {}, append() {}, replaceChildren() {}, setPointerCapture() {},
+      setAttribute(name, value) { this[name] = String(value); }, append() {}, replaceChildren() {}, setPointerCapture() {},
       close() {}, focus() {}, pause() {}, async play() {}
     });
     return nodes.get(id);
@@ -34,7 +34,7 @@ function play(touch, portrait = false) {
       draw(run, aim) { game = run; input = aim; }
     }
   });
-  el('start').onclick();
+  el(entry).onclick();
   return {
     el, window, game, viewport,
     point(type, id, x, y, target = 'battle') {
@@ -48,33 +48,65 @@ function play(touch, portrait = false) {
   };
 }
 
-test('双指：左摇杆移动和转向，右手滑动不改方向，松开左手原地连发', () => {
+test('双指：左手移动不转向，右手拖动瞄准，松开左手仍可原地连发', () => {
   const { point, step, game } = play(true);
   point('pointerdown', 1, 100, 200);
   point('pointermove', 1, 100, 168);
-  assert.deepEqual(step(), [0, -1, 0, -9, false]);
+  assert.deepEqual(step(), [0, -1, 9, 0, false]);
   point('pointerdown', 2, 730, 280, 'attack');
-  point('pointermove', 2, 612, 315);
-  assert.deepEqual(step(), [0, -1, 0, -9, true]);
-  assert.equal(game.shots[0].az, -1);
+  point('pointermove', 2, 612, 280);
+  assert.deepEqual(step(), [0, -1, -9, 0, true]);
+  assert.equal(game.shots[0].ax, -1);
   point('pointermove', 1, 132, 200);
-  assert.deepEqual(step(), [1, 0, 9, 0, true]);
+  assert.deepEqual(step(), [1, 0, -9, 0, true]);
+  point('pointermove', 2, 730, 230);
+  assert.deepEqual(step(), [1, 0, 0, -9, true]);
   point('pointerup', 1);
-  assert.deepEqual(step(), [0, 0, 9, 0, true]);
+  assert.deepEqual(step(), [0, 0, 0, -9, true]);
   point('pointercancel', 2);
-  assert.deepEqual(step(), [0, 0, 9, 0, false]);
+  assert.deepEqual(step(), [0, 0, 0, -9, false]);
 });
 
-test('网页旋转横屏：左手轻推控制速度，回中保留朝向，右键短点不丢招', () => {
+test('网页旋转横屏：两个触点使用同一坐标系，松开攻击不打断移动', () => {
   const { point, step } = play(true, true);
   point('pointerdown', 1, 160, 100);
   point('pointermove', 1, 160, 84);
-  assert.deepEqual(step(), [-.5, 0, -9, 0, false]);
-  point('pointermove', 1, 159, 101);
+  assert.deepEqual(step(), [-.5, 0, 9, 0, false]);
   point('pointerdown', 2, 80, 730, 'attack');
+  point('pointermove', 2, 120, 730);
+  assert.deepEqual(step(), [-.5, 0, 0, -9, true]);
   point('pointerup', 2);
-  assert.deepEqual(step(), [0, 0, -9, 0, true]);
-  assert.deepEqual(step(), [0, 0, -9, 0, false]);
+  assert.deepEqual(step(), [-.5, 0, 0, -9, false]);
+});
+
+test('右手轻点攻击近敌，细微抖动不抢瞄准，短按不丢招', () => {
+  const { point, step, game } = play(true);
+  game.spawn('imp', { x: 0, z: -4 });
+  point('pointerdown', 2, 730, 280, 'attack');
+  point('pointermove', 2, 732, 281);
+  point('pointerup', 2);
+  assert.deepEqual(step(), [0, 0, 0, -4, true]);
+  assert.equal(game.shots[0].az, -1);
+  assert.deepEqual(step(), [0, 0, 0, -9, false]);
+});
+
+test('境界试演可收起再展开，点击标题不会启动摇杆或重置试演', () => {
+  for (const touch of [true, false]) {
+    const { point, el, game } = play(touch, false, 'practice');
+    const toggle = el('practiceToggle'), panel = el('practicePanel');
+    assert.equal(el('practiceTools').hidden, false);
+    assert.equal(panel.hidden, false);
+    const rise = game.rise;
+    for (const folded of [true, false]) {
+      point('pointerdown', 1, 60, 90, 'practiceToggle');
+      assert.equal(el('leftStick').hidden, true);
+      point('pointerup', 1);
+      toggle.onclick();
+      assert.equal(panel.hidden, folded);
+      assert.equal(toggle['aria-expanded'], String(!folded));
+      assert.equal(game.rise, rise);
+    }
+  }
 });
 
 test('键鼠：按 W 移动不转向，鼠标瞄准、左键攻击与松开不受触控影响', () => {

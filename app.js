@@ -6,6 +6,7 @@
   const attack = $('attack'), viewport = document.querySelector('meta[name="viewport"]');
   const menuViewport = viewport.content;
   const touch = matchMedia('(pointer: coarse)').matches;
+  const touchHint = '左手移动 · 长按攻击连发，拖动转向';
   const rotated = matchMedia('(pointer: coarse) and (orientation: portrait)');
   const icons = { pierce: 'sword', blast: 'fire', chain: 'thunder', rain: 'swordArt', glyph: 'fireArt', charge: 'thunderArt' };
   const icon = name => `<svg class="icon" aria-hidden="true"><use href="#i-${icons[name] || name}"/></svg>`;
@@ -32,7 +33,7 @@
   let offerKey, choosing;
   let audio, lastHit = 0, lastPick = 0, lastStrike = 0;
   const keys = new Set();
-  let moveStick, touchAim, attackPointer = null;
+  let moveStick, attackStick, touchAim;
   let cursor, mouseDown, tap, dash, cast, divine;
   let autoFull = false, locked = false;
 
@@ -111,7 +112,7 @@
 
   function clearInput() {
     keys.clear();
-    moveStick = touchAim = attackPointer = null;
+    moveStick = attackStick = touchAim = null;
     $('leftStick').hidden = true;
     attack.classList.remove('held');
     mouseDown = tap = dash = cast = divine = false;
@@ -225,7 +226,7 @@
     const links = bondsFor(selected).map(b => `${books[b.a].name} ＋ ${books[b.b].name}：${b.text}`).join('<br>');
     show('guide', `${closeButton}<p class="rule">剑渡云关</p><h2 id="panelTitle">修行指南</h2>
       <div class="instructions">
-        <p><strong>手动御敌</strong><span>${touch ? '左手拖动摇杆移动并转向，松手停步，保留朝向。右下大圆键沿朝向攻击，点按出招，长按连发。左侧小键闪避，上方施放绝技和神通。' :
+        <p><strong>手动御敌</strong><span>${touch ? '左摇杆只管移动。右下大圆键点按攻击近敌，长按连发，按住拖动可转向。左侧小键闪避，上方施放绝技和神通。' :
           'WASD 走位，按住鼠标左键瞄准连发，或用方向键攻击。空格闪避，E 或右键施放绝技，Esc 暂停。'}</span></p>
         <p><strong>单人辅助</strong><span>自动战斗${touch ? '' : '（G）'}瞄准最近的可攻击目标，反伤预警时收招。自动躲避${touch ? '' : '（H）'}避开弹幕、冲锋与劫雷。两项都开还会拾灵珠、踩金阵。手动优先，悟道由你选，联机不可用。</span></p>
         <p><strong>${art.spell}</strong><span>${art.guide}施放时清除身边妖弹。</span></p>
@@ -291,7 +292,7 @@
       <h2 id="panelTitle">暂歇片刻</h2>${metrics()}
       <p class="rule">${game.art.name} · ${game.art.spell}</p><p class="copy">${game.art.guide}</p>
       ${game.stage ? `<p class="copy">${realmGuide()}</p>` : ''}${learned()}
-      <div class="keyline">${touch ? '左摇杆移动转向 · 右手长按连发' : `<span><kbd>WASD</kbd> 移动</span><span>按住左键攻击</span><span><kbd>空格</kbd> 闪避</span><span><kbd>E</kbd> 绝技</span>${form() ? '<span><kbd>F</kbd> 神通</span>' : ''}`}</div>
+      <div class="keyline">${touch ? touchHint : `<span><kbd>WASD</kbd> 移动</span><span>按住左键攻击</span><span><kbd>空格</kbd> 闪避</span><span><kbd>E</kbd> 绝技</span>${form() ? '<span><kbd>F</kbd> 神通</span>' : ''}`}</div>
       ${primary('back', game.state === 'choose' ? '继续悟道' : '继续试炼')}
       <div class="sheet-links">${action('retry', '重新挑战')}${action('home', '返回山门')}</div>`, '.primary');
   }
@@ -331,6 +332,15 @@
     $('battle').hidden = $('pause').hidden = true;
     refreshMenu();
     $('start').focus({ preventScroll: true });
+  }
+
+  function expandPractice(open) {
+    const toggle = $('practiceToggle');
+    $('practicePanel').hidden = !open;
+    $('practiceTools').classList.toggle('folded', !open);
+    toggle.setAttribute('aria-expanded', open);
+    toggle.title = (open ? '收起' : '展开') + '境界试演';
+    toggle.setAttribute('aria-label', toggle.title);
   }
 
   function rehearse(practice) {
@@ -377,7 +387,7 @@
       $('practiceTools').hidden = !practice;
       if (practice) { audioStart(); rehearse(practice); }
       $('ready').textContent = !ready ? '' : practice ? `${realm()} · ${reward()}　${form() ? (touch ? '点按神通试招' : '按 F 试招') : '移动或出手开战'}` :
-        touch ? '左摇杆移动转向 · 右手长按连发' : 'WASD 移动，按住左键攻击 · 操作或开启辅助即开战';
+        touch ? touchHint : 'WASD 移动，按住左键攻击 · 操作或开启辅助即开战';
       $('teammates').replaceChildren();
       $('teammates').hidden = !run || run.heroes.length < 2;
       if (run) {
@@ -587,9 +597,12 @@
     const mz = moveStick ? moveStick.y : held('KeyS') - held('KeyW');
     const ax = held('ArrowRight') - held('ArrowLeft'), az = held('ArrowDown') - held('ArrowUp');
     const len = Math.hypot(ax, az), p = game.player;
+    const firing = mouseDown || tap || !!attackStick;
+    const near = touch && firing && !touchAim && !cursor && !len ? game.scanTargets().target : null;
     const aim = len ? { aimX: ax / len * 9, aimZ: az / len * 9 } :
+      near ? { aimX: near.x - p.x, aimZ: near.z - p.z } :
       cursor ? view.aimAt(cursor.x, cursor.y, p, rotated.matches) : touchAim || { aimX: p.ax * 9, aimZ: p.az * 9 };
-    return { ...aim, mx, mz, fire: mouseDown || tap || attackPointer !== null || len > 0, dash, cast, divine };
+    return { ...aim, mx, mz, fire: firing || len > 0, dash, cast, divine };
   }
 
   function onlineFrame(run) {
@@ -672,14 +685,19 @@
   function touchPoint(e) {
     return rotated.matches ? { x: e.clientY, y: battle.clientHeight - e.clientX } : { x: e.clientX, y: e.clientY };
   }
-  function trackStick(point) {
-    const x = point.x - moveStick.ox, y = point.y - moveStick.oy;
-    const len = Math.hypot(x, y), scale = len > 3 ? 1 / Math.max(32, len) : 0;
-    moveStick.x = x * scale;
-    moveStick.y = y * scale;
-    // 回中或松手只停步，不让手指的细微抖动改变最后一次有效朝向。
-    if (scale) touchAim = { aimX: x / len * 9, aimZ: y / len * 9 };
-    $('leftStick').firstElementChild.style.transform = `translate(${moveStick.x * 32}px,${moveStick.y * 32}px)`;
+  function trackStick(stick, point) {
+    const x = point.x - stick.ox, y = point.y - stick.oy, len = Math.hypot(x, y);
+    const moving = stick === moveStick;
+    const scale = len > (moving ? 3 : 6) ? 1 / Math.max(32, len) : 0;
+    stick.x = x * scale;
+    stick.y = y * scale;
+    if (moving) {
+      $('leftStick').firstElementChild.style.transform = `translate(${stick.x * 32}px,${stick.y * 32}px)`;
+    } else {
+      // 以右指按下点为原点，留出轻触容差，拖出后手动瞄准优先于近敌。
+      touchAim = scale ? { aimX: x / len * 9, aimZ: y / len * 9 } : null;
+      attack.style.setProperty('--aim', `translate(${stick.x * 23}%,${stick.y * 23}%)`);
+    }
   }
   function press(id) {
     if (id === 'attack') tap = true;
@@ -700,24 +718,24 @@
     const button = e.target.closest('button');
     if (modal.open || (button && (!touch || !button.classList.contains('ability') || button.disabled || e.button !== 0))) return;
     e.preventDefault();
-    if (button) {
-      if (button === attack) {
-        if (attackPointer !== null) return;
-        battle.setPointerCapture(e.pointerId);
-        attackPointer = e.pointerId;
-        attack.classList.add('held');
-      }
-      press(button.id);
-    } else if (e.pointerType === 'touch') {
-      const point = touchPoint(e);
-      if (moveStick || point.x >= battle.clientWidth / 2) return;
+    if (button && button !== attack) { press(button.id); return; }
+    if (button === attack || e.pointerType === 'touch') {
+      const point = touchPoint(e), aiming = button === attack;
+      if (aiming ? attackStick : moveStick || point.x >= battle.clientWidth / 2) return;
       battle.setPointerCapture(e.pointerId);
-      cursor = null;
-      moveStick = { id: e.pointerId, ox: point.x, oy: point.y };
-      const el = $('leftStick');
-      el.hidden = false;
-      el.style.left = point.x + 'px'; el.style.top = point.y + 'px';
-      trackStick(point);
+      const stick = { id: e.pointerId, ox: point.x, oy: point.y };
+      if (aiming) {
+        cursor = null;
+        attackStick = stick;
+        attack.classList.add('held');
+        tap = true;
+      } else {
+        moveStick = stick;
+        const el = $('leftStick');
+        el.hidden = false;
+        el.style.left = point.x + 'px'; el.style.top = point.y + 'px';
+      }
+      trackStick(stick, point);
     } else {
       battle.setPointerCapture(e.pointerId);
       cursor = { x: e.clientX, y: e.clientY };
@@ -726,8 +744,9 @@
     }
   });
   battle.addEventListener('pointermove', e => {
-    if (e.pointerId === moveStick?.id) trackStick(touchPoint(e));
-    else if (e.pointerType === 'mouse' && e.pointerId !== attackPointer) cursor = { x: e.clientX, y: e.clientY };
+    if (e.pointerId === moveStick?.id) trackStick(moveStick, touchPoint(e));
+    else if (e.pointerId === attackStick?.id) trackStick(attackStick, touchPoint(e));
+    else if (e.pointerType === 'mouse') cursor = { x: e.clientX, y: e.clientY };
   });
   function release(e) {
     if (e.pointerType === 'mouse' && !(e.buttons & 1)) mouseDown = false;
@@ -735,8 +754,8 @@
       moveStick = null;
       $('leftStick').hidden = true;
     }
-    if (e.pointerId === attackPointer) {
-      attackPointer = null;
+    if (e.pointerId === attackStick?.id) {
+      attackStick = null;
       attack.classList.remove('held');
     }
   }
@@ -792,7 +811,8 @@
   for (const b of $('paths').children) b.onclick = () => select(b.dataset.kind);
   $('guide').onclick = guide;
   $('start').onclick = () => start();
-  $('practice').onclick = () => start(null, { stage: 1 });
+  $('practice').onclick = () => { expandPractice(true); start(null, { stage: 1 }); };
+  $('practiceToggle').onclick = () => expandPractice($('practicePanel').hidden);
   $('practiceStages').innerHTML = waves.slice(1).map((wave, i) =>
     `<button value="${i + 1}">${wave.realm}</button>`).join('');
   for (const b of $('practiceStages').children) b.onclick = () => start(null, { stage: Number(b.value) });

@@ -396,9 +396,17 @@ h1 img {
   display: grid; gap: .35em; background: #0a2225eb; border: 1px solid #f0cb877d; border-radius: 2px 14px;
   font: .94em var(--kai); text-align: center;
 }
-.practice-head { display: flex; align-items: baseline; justify-content: space-between; padding: .15em .25em .35em; }
-.practice-head strong { color: var(--gold); font-size: 1.16em; letter-spacing: .12em; }
-.practice-head span { font: .8em var(--plain); color: #c5dbce; }
+#practiceTools.folded { width: max-content; padding: 0; }
+#practiceTools #practiceToggle {
+  display: flex; align-items: center; justify-content: space-between; gap: .4em;
+  min-height: 32px; padding: .2em .45em; color: var(--gold);
+}
+#practiceToggle strong { font-size: 1.16em; letter-spacing: .12em; }
+#practiceToggle span { font: .85em var(--plain); color: var(--paper); }
+#practiceToggle .icon { transition: transform .16s; }
+#practiceToggle[aria-expanded=false] .icon { transform: rotate(180deg); }
+#practiceToggle[aria-expanded=false] span { display: none; }
+#practicePanel { display: grid; gap: inherit; }
 #practiceStages { display: grid; grid-template-columns: repeat(2, 1fr); gap: .2em; }
 #practiceTools button { padding: .57em .12em; white-space: nowrap; border-radius: 2px; font-weight: bold; }
 #practiceStages button { background: var(--jade); }
@@ -693,6 +701,7 @@ dialog::backdrop { background: #06181cba; backdrop-filter: blur(4px); }
   .vitals, #teammates, #practiceTools { left: var(--hud-left); }
   .corner, #assistTools { right: var(--hud-right); }
   #assistTools button { min-height: 42px; }
+  #practiceTools #practiceToggle { min-height: 42px; }
   .touch-hint { display: block; background: #f6e2bdc9; padding: .4em .65em; }
   #home[hidden] ~ #viewport, #home[hidden] ~ #viewport .corner button { touch-action: none; }
   /* 以普攻为固定圆心，各招式独立定位，神通解锁不会挤动其余按键。 */
@@ -724,6 +733,7 @@ dialog::backdrop { background: #06181cba; backdrop-filter: blur(4px); }
   }
   #attack > span:last-child { bottom: 6%; letter-spacing: .12em; padding-left: .62em; }
   #attack.held .disc { color: var(--paper); box-shadow: inset 0 0 25px var(--spirit), 0 0 12px #fff3c96b; }
+  #attack.held .icon { transform: var(--aim); }
   #dash { right: calc(100% + var(--orb) * .26); bottom: calc(var(--orb) * .12); width: calc(var(--orb) * .88); }
   #dash:not(.cooling) .disc { color: #b5f3ff; }
   #spell { right: calc(var(--orb) * 2.03); bottom: calc(var(--orb) * 1.25); }
@@ -751,7 +761,7 @@ dialog::backdrop { background: #06181cba; backdrop-filter: blur(4px); }
 }
 @media (pointer: coarse) and (max-height: 530px), (pointer: coarse) and (max-width: 530px) {
   .vitals { top: 7px; border-radius: 5px; padding: 5px 8px; }
-  .crest, .practice-head { display: none; }
+  .crest { display: none; }
   .meters { width: clamp(110px, 16vmax, 154px); }
   #wave, #wave.boss { width: min(37%, 222px); min-width: 0; padding: .45em .55em; }
   #wave .wave-title { gap: .6em; }
@@ -802,8 +812,10 @@ dialog::backdrop { background: #06181cba; backdrop-filter: blur(4px); }
   #teammates { top: max(23vh, calc(14vh + 6em)); font-size: 12px; }
   #ready { font-size: .95em; bottom: 24vh; }
   #ascension { top: 16%; }
-  #practiceTools { top: max(23vh, calc(14vh + 6em)); left: 50%; transform: translateX(-50%); width: min(98vw, 33em); grid-template-columns: 1fr 7em 5em; padding: .4em; }
-  #practiceTools .practice-head { display: none; }
+  #practiceTools { top: max(23vh, calc(14vh + 6em)); left: 50%; transform: translateX(-50%); width: min(98vw, 36em); padding: .4em; }
+  #practiceTools:not(.folded) { grid-template-columns: auto 1fr; }
+  #practiceToggle span { display: none; }
+  #practicePanel { grid-template-columns: 1fr 7em 5em; }
   #practiceStages { grid-template-columns: repeat(3, 1fr); }
   #practiceTools:not([hidden]) ~ #ascension { top: 29%; }
   #practiceTools:not([hidden]) ~ #toast { top: max(30vh, calc(14vh + 9.4em)); }

@@ -73,7 +73,7 @@
       <span><kbd>E</kbd> 绝技</span>
       <span><kbd>F</kbd> 金丹神通</span>
     </div>
-    <p class="touch-hint">开战切换横屏 · 左摇杆移动转向 · 右手长按连发</p>
+    <p class="touch-hint">开战切换横屏 · 左手移动 · 右手长按连发，拖动转向</p>
     <noscript>请开启浏览器 JavaScript 后再试。</noscript>
   </main>
 
@@ -113,10 +113,15 @@
     <div class="score">斩妖 <b id="kills"></b></div>
     <div id="teammates" aria-label="同伴气血" hidden></div>
     <aside id="practiceTools" hidden aria-label="境界试演">
-      <div class="practice-head"><strong>试演</strong><span>不计战绩</span></div>
-      <div id="practiceStages" role="group" aria-label="切换境界"></div>
-      <button id="practiceBoss">试渡劫</button>
-      <button id="exitPractice">返回山门</button>
+      <button id="practiceToggle" type="button" aria-expanded="true" aria-controls="practicePanel">
+        <strong>试演</strong><span>不计战绩</span>
+        <svg class="icon" viewBox="0 0 24 24" aria-hidden="true"><path d="m5 15 7-7 7 7"/></svg>
+      </button>
+      <div id="practicePanel">
+        <div id="practiceStages" role="group" aria-label="切换境界"></div>
+        <button id="practiceBoss">试渡劫</button>
+        <button id="exitPractice">返回山门</button>
+      </div>
     </aside>
     <div id="assistTools" role="group" aria-label="单人战斗辅助" hidden>
       <button id="autoAttack" aria-pressed="false" aria-keyshortcuts="G" title="锁定最近的可攻击目标，自动出招，反伤预警时收招 (G)">
@@ -138,7 +143,7 @@
       <div id="bonds"></div>
     </div>
     <div class="abilities" role="group" aria-label="战斗招式">
-      <button id="attack" class="ability" aria-label="沿角色朝向攻击，长按连发">
+      <button id="attack" class="ability" aria-label="攻击近敌，长按连发，拖动转向">
         <span class="disc"><svg class="icon" aria-hidden="true"><use href="#i-attack"/></svg></span>
         <span>攻击</span>
       </button>
